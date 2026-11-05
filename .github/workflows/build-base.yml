@@ -45,13 +45,24 @@ jobs:
           packages: platform-tools
 
       - name: Install SDK platform and build-tools (per base config)
+        # 第 3 轮证据（run 41952742706 的 --list 输出）：仓库里没有裸
+        # platforms;android-37，只有 platforms;android-37.0（rev 2）、
+        # 37.1、37.2。底本 compileSdk 37 对应 37.0，故装 android-37.0；
+        # AGP 按 android-37 目录名找平台，若无此目录则在 CI 内建
+        # android-37 → android-37.0 符号链接（仅 runner 环境垫片，
+        # 不改仓库、不改产品配置）。
         run: |
           SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
           echo "SDKMANAGER=$SDKMANAGER"
-          "$SDKMANAGER" --list 2>/dev/null | grep -E "platforms;android|build-tools;" | tail -n 20 || true
+          "$SDKMANAGER" --list 2>/dev/null | grep -E "build-tools;37" || true
           yes | "$SDKMANAGER" --licenses > /dev/null
           "$SDKMANAGER" \
-            "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+            "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          ls "$ANDROID_HOME/platforms/" | grep -E "^android-37" || true
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ] && [ -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+            echo "symlinked platforms/android-37 -> android-37.0"
+          fi
 
       - name: Generate ephemeral CI signing config (debug only, not committed)
         # app/build.gradle 在配置期即无条件读取根目录 local.properties，
