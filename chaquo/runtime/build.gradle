@@ -69,7 +69,7 @@ def pureWheels = new JsonSlurper().parseText(providers.fileContents(layout.proje
 
 chaquopy {
     defaultConfig {
-        version = "3.10"
+        version = "3.11"
         pip {
             install("-r", "requirements.txt")
             pureWheels.each { wheel -> install("pure-wheels/${wheel.file}") }
@@ -103,6 +103,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     tasks.matching { it.name == requirementsTask }.configureEach { dependsOn(verified) }
     def prepared = tasks.register("prepare${variant.name.capitalize()}PythonAar", PreparePythonAarTask) { task ->
         task.abi.set(abi)
+        // P1 GATE: python runtime packaging also consumes the author's mpvplayer AAR.
         task.cxxAar.set(repository.file('app/libs/lib-mpvplayer-release.aar'))
         task.patchelfFile.set(patchelf)
         task.appArchive.set(appAssets.flatMap { it.archiveFile })

@@ -11,7 +11,7 @@
         android:layout_height="wrap_content"
         android:visibility="gone" />
 
-    <com.fongmi.android.tv.ui.custom.CustomEditText
+    <com.muse.android.NBD.ui.custom.CustomEditText
         android:id="@+id/text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

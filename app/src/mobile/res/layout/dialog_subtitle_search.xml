@@ -29,7 +29,7 @@
             android:singleLine="true"
             android:textSize="14sp" />
 
-        <com.fongmi.android.tv.ui.custom.DialogActionView
+        <com.muse.android.NBD.ui.custom.DialogActionView
             android:id="@+id/setting"
             android:contentDescription="@string/dialog_action_search_settings"
             android:layout_width="wrap_content"
@@ -54,7 +54,7 @@
         app:trackThickness="2dp"
         tools:visibility="visible" />
 
-    <com.fongmi.android.tv.ui.custom.CustomRecyclerView
+    <com.muse.android.NBD.ui.custom.CustomRecyclerView
         android:id="@+id/recycler"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

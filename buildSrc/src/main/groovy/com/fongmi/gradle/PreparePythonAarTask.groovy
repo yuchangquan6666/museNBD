@@ -70,7 +70,7 @@ abstract class PreparePythonAarTask extends DefaultTask {
         def output = outputArchive.get().asFile
         if ([input, cxxAar.get().asFile, patchelfFile.get().asFile, appArchive.get().asFile, nativeArchive.get().asFile, nativeMetadata.get().asFile].any { it.canonicalFile == output.canonicalFile }) throw new GradleException('Python output must not replace an input')
         Files.deleteIfExists(output.toPath())
-        def python = new File(temporaryDir, 'libpython3.10.so')
+        def python = new File(temporaryDir, 'libpython3.11.so')
         def operations = execOperations
         try {
             ZipFile.builder().setFile(input).get().withCloseable { source ->
@@ -185,7 +185,7 @@ abstract class PreparePythonAarTask extends DefaultTask {
                                            File python, Map build, Map assets, String abi, File patchelf, ExecOperations operations) {
         def name = entry.name
         if (entry.directory || name == ASSETS + 'app.imy' || !retained(name, abi)) return
-        if (name == "jni/${abi}/libpython3.10.so") {
+        if (name == "jni/${abi}/libpython3.11.so") {
             writePythonLibrary(target, entry, assets.replacements[name], python, patchelf, operations, abi)
         } else if (assets.replacements.containsKey(name)) {
             writeEntry(target, name, assets.replacements[name])
@@ -203,7 +203,7 @@ abstract class PreparePythonAarTask extends DefaultTask {
         python.bytes = bytes
         operations.exec {
             commandLine patchelf.absolutePath, '--page-size', '16384',
-                    '--set-soname', 'libpython3.10.so', python.absolutePath
+                    '--set-soname', 'libpython3.11.so', python.absolutePath
         }
         if (python.length() <= 0 || python.length() > 128L * 1024 * 1024) throw new GradleException('Invalid Python native library')
         PreparePythonAarTask.verifyNativeLibrary(python.bytes, abi, entry.name)

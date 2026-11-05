@@ -82,7 +82,7 @@
             android:exported="false"
             tools:node="merge">
             <meta-data
-                android:name="com.fongmi.android.tv.Startup"
+                android:name="com.muse.android.NBD.Startup"
                 android:value="androidx.startup" />
         </provider>
 

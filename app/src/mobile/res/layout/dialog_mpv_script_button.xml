@@ -63,7 +63,7 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <com.fongmi.android.tv.ui.custom.CustomRecyclerView
+        <com.muse.android.NBD.ui.custom.CustomRecyclerView
             android:id="@+id/items"
             style="@style/PlaybackDialogBody"
             android:layout_width="match_parent"

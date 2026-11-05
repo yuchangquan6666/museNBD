@@ -26,4 +26,4 @@ include ':chaquo'
 include ':nodejs'
 include ':quickjs'
 include ':thunder'
-rootProject.name = "TV"
+rootProject.name = "museNBD"

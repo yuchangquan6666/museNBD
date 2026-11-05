@@ -22,7 +22,7 @@ MODULES = {
     "mpv": ("mpv-jni-ffmpeg-shared-v1", "libplayer.so"),
 }
 LIBRARIES = {
-    "python": ("libcrypto_python.so", "libssl_python.so", "libsqlite3_python.so", "libcrypto_chaquopy.so", "libssl_chaquopy.so", "libsqlite3_chaquopy.so", "libpython3.10.so", "libpython3.so", "libchaquopy_java.so"),
+    "python": ("libcrypto_python.so", "libssl_python.so", "libsqlite3_python.so", "libcrypto_chaquopy.so", "libssl_chaquopy.so", "libsqlite3_chaquopy.so", "libpython3.11.so", "libpython3.so", "libchaquopy_java.so"),
     "nodejs": ("libnode.so", "libnodebridge.so"),
     "quickjs": ("libquickjs-wrapper.so",),
     "thunder": ("libxl_stat.so", "libxl_thunder_sdk.so"),

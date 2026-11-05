@@ -1,8 +1,9 @@
 # museNBD P0 · 底本主包（mobile flavor）debug 构建验证
 #
 # 只做构建 mechanics，不做产品决定：
-# - 不改包名 / 版号 / 源码逻辑；底本保持 FongMi 上游原样（applicationId
-#   com.fongmi.android.tv、versionCode 587、versionName 5.8.7）。
+# P1 skeleton branch: applicationId com.muse.android.NBD、versionCode 1、
+#   versionName 1.0.0.0（见 app/build.gradle）；源码包已随命名空间迁移。
+#   其余 mechanics 与 P0 一致，仍只验证 mobile debug 构建。
 # - 不做 release 签名决定：CI 内临时生成一次性 debug keystore，仅满足
 #   app/build.gradle 配置期读取 local.properties 的要求；该 keystore 与
 #   local.properties 均不入仓库、不作任何发布签名。

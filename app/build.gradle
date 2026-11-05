@@ -5,26 +5,49 @@ plugins {
     alias libs.plugins.android.application
 }
 
-def localProps = new Properties()
-rootProject.file('local.properties').withInputStream {
-    localProps.load(it)
+// P1 skeleton signing: keystore path / passwords are NEVER committed.
+// Resolution order: Gradle property (-P / ~/.gradle/gradle.properties) > environment
+// variable > legacy local.properties (git-ignored fallback, same keys as before).
+// If no keystore file exists, the release signingConfig is skipped entirely so a
+// missing key can never fail skeleton configuration; debug then uses the default
+// debug key and release is unsigned until the user supplies their own key.
+def museProps = new Properties()
+def museLocalPropsFile = rootProject.file('local.properties')
+if (museLocalPropsFile.isFile()) {
+    museLocalPropsFile.withInputStream {
+        museProps.load(it)
+    }
 }
+def museStoreFile = providers.gradleProperty('museStoreFile')
+    .orElse(providers.environmentVariable('MUSE_STORE_FILE'))
+    .orElse(museProps.getProperty('storeFile') ?: '').get()
+def museKeyAlias = providers.gradleProperty('museKeyAlias')
+    .orElse(providers.environmentVariable('MUSE_KEY_ALIAS'))
+    .orElse(museProps.getProperty('keyAlias') ?: '').get()
+def museStorePassword = providers.gradleProperty('museStorePassword')
+    .orElse(providers.environmentVariable('MUSE_STORE_PASSWORD'))
+    .orElse(museProps.getProperty('storePassword') ?: '').get()
+def museKeyPassword = providers.gradleProperty('museKeyPassword')
+    .orElse(providers.environmentVariable('MUSE_KEY_PASSWORD'))
+    .orElse(museProps.getProperty('keyPassword') ?: museStorePassword).get()
+def museStore = museStoreFile ? file(museStoreFile) : null
+def museHasKey = museStore != null && museStore.isFile()
 
 android {
-    namespace = 'com.fongmi.android.tv'
+    namespace = 'com.muse.android.NBD'
 
     compileSdk libs.versions.compileSdk.get().toInteger()
 
     defaultConfig {
-        applicationId "com.fongmi.android.tv"
+        applicationId "com.muse.android.NBD"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
-        versionCode 587
-        versionName "5.8.7"
+        versionCode 1
+        versionName "1.0.0.0"
         manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('https://github.com/FongMi/Release/releases/download/module/catalog.json')
         javaCompileOptions {
             annotationProcessorOptions {
-                arguments = ["room.schemaLocation": "$projectDir/schemas".toString(), "eventBusIndex": "com.fongmi.android.tv.event.EventIndex"]
+                arguments = ["room.schemaLocation": "$projectDir/schemas".toString(), "eventBusIndex": "com.muse.android.NBD.event.EventIndex"]
             }
         }
     }
@@ -55,22 +78,27 @@ android {
     }
 
     signingConfigs {
-        release {
-            storeFile file(localProps['storeFile'])
-            keyAlias localProps['keyAlias']
-            keyPassword localProps['storePassword']
-            storePassword localProps['storePassword']
+        // Skeleton only: created only when the user's own keystore file exists.
+        if (museHasKey) {
+            release {
+                storeFile museStore
+                keyAlias museKeyAlias
+                keyPassword museKeyPassword
+                storePassword museStorePassword
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.release
+            def museSigning = signingConfigs.findByName('release')
+            if (museSigning != null) signingConfig = museSigning
         }
         release {
             minifyEnabled = true
             shrinkResources = true
-            signingConfig = signingConfigs.release
+            def museSigning = signingConfigs.findByName('release')
+            if (museSigning != null) signingConfig = museSigning
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -99,6 +127,11 @@ android {
 AbiApkPackaging.configure(project, SingleArtifact.APK.INSTANCE)
 
 dependencies {
+    // P1 GATE (AAR gate, not a skeleton failure): lib-mpvplayer-release.aar and
+    // lib-decoder-ffmpeg-release.aar are expected in app/libs/ but are NOT in
+    // this repo (upstream git-ignored, lib-*.aar). Do NOT substitute stock
+    // androidx.media3 and do NOT fabricate a stub AAR: MpvLibrary only exists
+    // in the author's mpvplayer AAR, and VerifyMpvNativeTask rejects stubs.
     implementation fileTree(dir: "libs", include: ["*.aar"])
     implementation project(':catvod')
     implementation libs.appcompat

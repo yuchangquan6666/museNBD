@@ -24,7 +24,7 @@
             android:textColor="@color/white"
             android:textSize="16sp" />
 
-        <com.fongmi.android.tv.ui.custom.DialogActionView
+        <com.muse.android.NBD.ui.custom.DialogActionView
             android:id="@+id/content"
             android:layout_width="40dp"
             android:layout_height="wrap_content"
@@ -35,7 +35,7 @@
             android:padding="8dp"
             android:src="@drawable/ic_action_content" />
 
-        <com.fongmi.android.tv.ui.custom.DialogActionView
+        <com.muse.android.NBD.ui.custom.DialogActionView
             android:id="@+id/search"
             android:contentDescription="@string/dialog_action_search_danmaku"
             android:layout_width="40dp"
@@ -47,7 +47,7 @@
             android:src="@drawable/ic_action_search"
             android:visibility="gone" />
 
-        <com.fongmi.android.tv.ui.custom.DialogActionView
+        <com.muse.android.NBD.ui.custom.DialogActionView
             android:id="@+id/choose"
             android:contentDescription="@string/dialog_action_load_danmaku"
             android:layout_width="40dp"
@@ -57,7 +57,7 @@
             android:padding="8dp"
             android:src="@drawable/ic_action_choose" />
 
-        <com.fongmi.android.tv.ui.custom.DialogActionView
+        <com.muse.android.NBD.ui.custom.DialogActionView
             android:id="@+id/setting"
             android:contentDescription="@string/danmaku_setting"
             android:layout_width="40dp"
@@ -70,7 +70,7 @@
 
     </androidx.appcompat.widget.LinearLayoutCompat>
 
-    <com.fongmi.android.tv.ui.custom.CustomRecyclerView
+    <com.muse.android.NBD.ui.custom.CustomRecyclerView
         android:id="@+id/recycler"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

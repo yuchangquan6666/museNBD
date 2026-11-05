@@ -31,7 +31,7 @@
 
     </androidx.appcompat.widget.LinearLayoutCompat>
 
-    <com.fongmi.android.tv.ui.custom.DialogActionView
+    <com.muse.android.NBD.ui.custom.DialogActionView
         android:id="@+id/delete"
         android:contentDescription="@string/dialog_action_delete_backup"
         android:layout_width="wrap_content"
