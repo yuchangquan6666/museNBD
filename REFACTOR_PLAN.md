@@ -230,3 +230,21 @@
 附：P1 入口调整——P0 构建门（mpv／ffmpeg AAR 缺口）未过不阻塞骨架先行；但骨架包“完整出包”仍以 AAR 门通过为前提，mpv 依赖的编译部分为 AAR 门后项，不得用空壳 AAR 蒙混（VerifyMpvNativeTask 双 ABI 真实 ELF 校验过不了空壳）。P5 的“切换”语义按新定位（共存）待后续重述，不在 P1 改。
 
 补充（2026-11-05 10:54 用户定，ElderTV 清单过目时）：⑥ 壳内原生 Crypto 的验收随 P1 骨架一起验，不另起一版——P1 出口追加一项：Chaquopy requirements 含原生库（pycryptodome／cryptography），骨架验收含原生 AES 可用检查；该项不单独立项、不另起一版。
+
+---
+
+## 附补三：杜比视界＋LUT 预设改走 NBD 源码线（用户 2026-11-05 21:20 亲定，主控补记）
+
+- 决定：杜比视界（DV）与 LUT 预设两项，**不走 MuseBD smali 线，改走 museNBD 源码线**。依据：对照报告 `~/workspace/apkwork/dv_lut_20261105/DV_LUT_DIFF.md`（2026-11-05，燃神 webhtv 5.6.0-beta → 我方 tree_3731）。
+- MuseBD 线：37.x 不再给这两项占版号（37.36 空出）；37.33（MPV 黑屏修法）／37.34（webhtv 两项移植）／37.35（播放诊断＋swap 门）的排布不变。
+- **杜比视界 → P2 区域（播放器核心链），新功能立项（不属 §3 行为对齐盘点）**：在 NBD 里它不是 smali 移植，而是源码实现——Exo 转换器 `DolbyVisionP81ExtractorsFactory`（P7→P8.1／HDR10 四档）＋GPU 渲染器 `ExoDv5*`＋原生 `libexo_dovi_renderer.so` 构建＋Maven 依赖 `exoplayerhdrutils:0.4.0`；MPV 侧 DV7（链路 C，`dovi_rpu` BSF／`dovi_split`）随 webhtv P2 路线从上游接，不再单独立项移植。许可证：hdrutils MIT 已证实；libplacebo LGPL 静态链接、webhtv GPL 复用口径与 P2 许可证待定项同一批定。量级参考（smali 线口径）：Java 约 2500–3500 行，包体积约 ＋10MB；NBD 源码线量级以 P2 实施时重估为准。
+- **LUT 预设 → P4 区域（表现层／效果功能），新功能立项（不属 §3 行为对齐盘点）**：8 文件 lut 包（`LutStore`／`LutSetting`／`LutCubeParser`／`MpvLutShaderFactory`／`LutEffectFactory` 等）＋13 个 .cube 预设（可精选 5–6 个减体积）＋5 个偏好键＋`playerLut` 入口 UI。EXO 一半复用 Media3 `ColorLut`（NBD 底本自带），可早于 MPV 一半；MPV 一半是上游 webhtv 已有的 `MpvLutShaderFactory` 能力，随 P2 的 MPV 用户 shader 能力走，不再是移植落点问题。
+- 前提：两项均在 **P1 出口之后**才进；P1 出口口径不受本节影响。
+- 依赖：DV 链路 C 与 LUT 的 MPV 一半依赖 P2 的 MPV 原生构建与 webhtv 采用成果；DV 链路 A／B 依赖 P2 核心链的 Exo 渲染器建厂；LUT 的 EXO 一半只依赖 P4 与 Media3 `ColorLut`。
+- 对照结论改写（NBD 语境）：
+  - DV 对照结论“能搬但量大、近期不值、暂缓”是 **MuseBD smali 线口径**（smali 约 8000–12000 行＋新开 NDK 链），在 NBD 语境下作废，改写为“P2 区域立项、P1 出口后进，实施量级 P2 时重估”。但对照的收益提醒仍有效：有硬解的机子本来就能播 DV，NBD 上的收益同样集中在无硬解机型与 P7 双层片。
+  - U3（拿真 DV7 双层片在 37.31 上试播）从“DV 立项依据”降为**背景参考，不再卡 NBD 排期**（NBD 播放器栈与 MuseBD 不同，37.31 的试播结果不能直接当 NBD 的立项依据）。
+  - U1（我方 MPV 是否接受用户 shader）在 NBD 语境下改为 **P2 验证项**（随 webhtv P2 的 MPV 原生构建与用户 shader 能力验证）。
+  - LUT 对照结论“能搬、值得排队”在 NBD 语境下不变，落点由“可与 37.34 同批议”改为“P4 区域、P1 出口后进，EXO 一半可先行”。
+  - 其余存疑（U2 libdovi_android.so 是否随 AAR 来、U4 克隆版本差、U5 许可证、U6 音画不同步、U7 extension renderer mode）随各自落点带入 P2／P4 实施时重核，见 DV_LUT_DIFF.md §4。
+- §1 补充说明：本节两项是用户另行点选的新功能，不属于“重构只求行为对齐”的 §3 盘点；§1“不借重构之名做新功能，另立项”一条按本节执行——即这两项就是另立的项，记入路线图但不混入 §3 对齐清单。
