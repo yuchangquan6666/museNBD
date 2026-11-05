@@ -34,19 +34,21 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Use runner-preinstalled Android SDK
-        # 不用 setup-android@v3：其默认安装已下线的 tools 包，
-        # 在当前 runner 上必失败（Failed to find package 'tools'）。
-        # ubuntu-latest 自带 SDK（ANDROID_HOME 已预置），直接用它。
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/cmdline-tools/" || true
-          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          test -n "$SDKMANAGER" && test -x "$SDKMANAGER"
+      - name: Set up Android SDK (newer cmdline-tools, no obsolete tools package)
+        # 第 1 轮教训：setup-android@v3 默认装已下线的 tools 包必失败，
+        # 故显式只装 platform-tools；runner 预装 SDK 目录沿用。
+        # 第 2 轮教训：runner 预装 cmdline-tools 12.0 的仓库里没有
+        # platforms;android-37，换更新的 cmdline-tools 再试，并先打印
+        # 仓库实际提供的平台／build-tools 清单作证据。
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install SDK platform and build-tools (per base config)
         run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
+          echo "SDKMANAGER=$SDKMANAGER"
+          "$SDKMANAGER" --list 2>/dev/null | grep -E "platforms;android|build-tools;" | tail -n 20 || true
           yes | "$SDKMANAGER" --licenses > /dev/null
           "$SDKMANAGER" \
             "platforms;android-37" "build-tools;37.0.0" "platform-tools"
