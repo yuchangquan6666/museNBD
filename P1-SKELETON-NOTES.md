@@ -59,7 +59,7 @@ keytool -genkeypair -v \
 |---|---|---|
 | `lib-mpvplayer-release.aar`（内含 `androidx.media3.mpvplayer.MpvLibrary` 与 `libmpv.so`／`libplayer.so`） | `app/libs/`（`app/build.gradle` 的 `fileTree(libs, *.aar)` 拾取；`AbiApkPackaging` 的 `verify* MpvNative` 校验；`chaquo/runtime` 的 `cxxAar` 输入；`runtime/` 的 mpv／python 模块输入） | 缺失（上游 git-ignored，`.gitignore` 的 `lib-*.aar`）。`App.java` 等 107 个文件 import `androidx.media3.*`，编译必先过此门 |
 | `lib-decoder-ffmpeg-release.aar`（内含统一 `libffmpeg.so`） | `app/libs/`（`verify* MpvNative` 第二输入；`runtime/` 的 mpv 模块 `ffmpegAar` 输入） | 缺失；`VerifyMpvNativeTask` 会校验双 ABI 真实 ELF（`libmpv.so`／`libplayer.so` 须依赖同一 `libffmpeg.so`），空壳 AAR 过不了，故不造壳 |
-| 结论 | — | 只要 AAR 未到，`assembleMobileDebug` 会在 `verify*MobileDebugMpvNative`（`mergeNativeLibs` 前置）失败。这是**产品输入缺口**，不是骨架配置错误；骨架验收以“除 AAR 门外无其它失败”为准 |
+| 结论 | — | 只要 AAR 未到，`assembleMobileDebug` 先在编译期以 `androidx.media3.* does not exist` 失败（CI 运行号 `41958316500` 实证）；即使编译通过，`verify*MobileDebugMpvNative`（`mergeNativeLibs` 前置）仍是第二道门。这是**产品输入缺口**，不是骨架配置错误；骨架验收以“除 AAR 门外无其它失败”为准 |
 
 不走的路（已钉死）：Maven 补 stock `androidx.media3`——`MpvLibrary` 只在作者的 mpvplayer AAR 里，stock 包没有它；造空壳 AAR 蒙混——第二层 ELF 校验会拦。
 
@@ -90,6 +90,22 @@ keytool -genkeypair -v \
 - CI：`build-base` 工作流将在 `p1-skeleton` 分支上以 workflow_dispatch 跑一次（见下方“CI 记录”段，跑完后补记；预期：除 AAR 门 `verify*MobileDebugMpvNative` 缺失 AAR 失败外无其它失败）。
 - 本地 Gradle 全量构建未跑（本机无完整 Android SDK／AGP 下载链路验证条件，以 CI 为准；不得把“静态核查过”说成“构建通过”）。
 
-### CI 记录（跑完后补）
+### CI 记录（已跑，2026-11-05）
 
-- （待补：dispatch 时间、运行号、结论、失败点原文）
+- 工作流：`build-base`（mobile debug），workflow_dispatch 于分支 `p1-skeleton`，运行号 `41958316500`，头提交 `9838f34`（本分支骨架提交），2026-11-05 10:55:34–10:59:12 CST（UTC 02:55:34–02:59:12），结论 **failure**，失败任务 `:app:compileMobileDebugJavaWithJavac`，`BUILD FAILED in 3m 9s`，无 APK 产物。
+- 失败点原文（失败日志统计，共 300 条 `error:`）：204 条 `package androidx.media3.* does not exist`（含 `androidx.media3.mpvplayer.MpvLibrary`），其余 96 条 `cannot find symbol`／`package Downloader does not exist` 全部出在 5 个 import media3 的文件（`PlayerManager`／`PlaybackSnapshot`／`ModuleViewModel`／`RuntimeInstaller`／`SubtitleOffsetUtil`），属 media3 缺失的级联错误；**0 条错误涉及新包名／旧包名／R／BuildConfig**，配置期（含 `generateMobileDebugBuildConfig`）正常通过。
+- 结论：失败点恰为 AAR 门——media3 类只来自缺失的 mpvplayer AAR（`fileTree(libs, *.aar)` 无物可拾），与 P0 结论一致；除 AAR 门外无其它失败，骨架配置本身未被证伪。修正 §4 表述：AAR 门的第一道实际失败是编译期 media3 缺失，`verify*MobileDebugMpvNative` 的 ELF 校验是第二道门（编译通过后、在 `mergeNativeLibs` 前才会触发），两道门同属“等 AAR”，不另计。
+- 诚实边界：本轮 CI 按 P0 流程先生成了一次性 debug keystore＋`local.properties`，故实际走的是签名骨架的“有 key”分支；“无 key 自动跳过”分支（`findByName('release')` 为空）本次 CI 未覆盖，仅经代码走读，待有 key／无 key 对照验证时再补。
+
+## 7. ElderTV 候选⑥“壳内原生 Crypto”——验收随 P1 骨架，不单独立项
+
+依据：用户 2026-11-05 10:54 定（已写进库内 `REFACTOR_PLAN.md`“P1 已定”一节，提交 `413815a`；本分支基底 `657e9d2` 早于该提交，故本节只记验收约定，不改主线文档）。
+
+- **在位核实（已做，无需改代码）**：上游 `chaquo/runtime/requirements.txt` 已含原生库，且本分支未动该文件——
+  - 第 6 行 `pycryptodome==3.21.0`、第 7 行 `cryptography==50.0.2`，另第 8 行 `cffi==2.0.0`／第 9 行 `pycparser==3.11`（原生绑定依赖）；
+  - 该文件由 `chaquo/runtime/build.gradle` 的 `chaquopy { pip { install("-r", "requirements.txt") } }` 安装进 python runtime，属骨架已有配置，不是新增项。
+- **验收项（随 P1 骨架验收做，不另起一版、不另立项）**：待 §2 的 Python 3.11 输入重同步与 §4 的 AAR 门解除、python runtime AAR 能构建后，在壳内 Python 环境跑一次原生 AES 可用检查即算⑥验收通过——
+  1. `Crypto.Cipher.AES`（pycryptodome）CBC 与 GCM 各一轮加密→解密，断言还原明文；
+  2. `cryptography` 的 AESGCM 一轮加密→解密，断言还原明文；
+  3. 两项均过即⑥闭合；任一项不过则记为 P1 骨架验收失败项，不甩给后续单独立项。
+- **诚实边界**：`requirements.txt` 的 pin 是 3.10 时代同步物的一部分；3.11 下 `pycryptodome`／`cryptography` 的 cp311 Android wheel 能否解析，属于 §2 重同步门内的一并检查项，不另设门；本分支现阶段只做到“配置在位＋验收方法已定”，未跑通实机 AES 检查（与骨架整体未构建通过的原因相同：AAR 门＋3.11 重同步门）。
