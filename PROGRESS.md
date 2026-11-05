@@ -43,3 +43,16 @@
 - 调查：工部上游调查（本地 `~/workspace/apkwork/musenbd_p0/UPSTREAM_SURVEY.md`）
 - 冻结文档：`P0-CHECKLIST.md`、`REGRESSION.md`、`TOOLCHAIN.md`（本库根目录）
 - 底本快照：提交 `c792feb`（来源 FongMi/TV fongmi HEAD `d45b53a…`，tarball 54,618,409B）
+
+## 当前状态（2026-11-05，P1 开工时）
+
+**P1 已开工：用户 2026-11-05 10:46 令“按推荐 NBD P1定”，六项已定（见 REFACTOR_PLAN.md 末尾“P1 已定”一节）；P0 构建门未过不阻塞骨架先行。**
+
+| P1 项 | 状态 | 证据／说明 |
+|---|---|---|
+| 六项决定落库 | ✅ 已落库 | REFACTOR_PLAN.md 追加“P1 已定”一节；P1 出口口径已按新定位改写 |
+| P1 骨架施工 | 🚧 进行中 | 分支 p1-skeleton（包名 com.muse.android.NBD、版号 1.0.0.0／vc1、Python 3.11、新 key 签名配置骨架、非 mpv 模块先行） |
+| AAR 门 | ⏳ 待上游 | 需 lib-mpvplayer-release.aar 及同系本地 AAR（双 ABI：arm64-v8a＋armeabi-v7a，真实 ELF，libmpv.so／libplayer.so 依赖统一 libffmpeg.so）；请求草稿已备、待用户发出 |
+| 新 key 生成 | ⏳ 待用户 | keytool 命令见分支内 P1-SKELETON-NOTES.md；key 本体与口令由用户生成、不进库 |
+
+尚需用户做的事：① 向 FongMi 上游作者发出 AAR 请求（草稿在主控处）；② 生成新独立 key 并按 P1-SKELETON-NOTES.md 配置到位。两项齐备后骨架包方可完整出包；此前的骨架进展均不依赖这两项。
