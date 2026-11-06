@@ -34,6 +34,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--classes-root", required=True)
     ap.add_argument("--fork-main", required=True)
+    ap.add_argument("--fork-module", required=True)
     ap.add_argument("--unified", required=True)
     ap.add_argument("--jni", required=True)
     ap.add_argument("--out", required=True)
@@ -63,7 +64,7 @@ def main():
         for rel, full in class_files:
             z.write(full, rel)
 
-    with open(os.path.join(args.fork_main, "proguard-rules.txt"), "rb") as f:
+    with open(os.path.join(args.fork_module, "proguard-rules.txt"), "rb") as f:
         proguard = f.read()
     assert proguard.strip(), "proguard-rules.txt empty"
     license_files = {}

@@ -167,6 +167,7 @@ echo "=== [5/5] assemble AAR + verify ==="
 python3 scripts/ffmpeg-aar/assemble-ffmpeg-aar.py \
   --classes-root "$CLASSES_ROOT" \
   --fork-main "$FF" \
+  --fork-module "$FORK_DIR/libraries/decoder_ffmpeg" \
   --unified "$UNIFIED" \
   --jni "$OUT" \
   --out "$OUT/lib-decoder-ffmpeg-release.aar"
