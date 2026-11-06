@@ -43,3 +43,13 @@
 - 调查：工部上游调查（本地 `~/workspace/apkwork/musenbd_p0/UPSTREAM_SURVEY.md`）
 - 冻结文档：`P0-CHECKLIST.md`、`REGRESSION.md`、`TOOLCHAIN.md`（本库根目录）
 - 底本快照：提交 `c792feb`（来源 FongMi/TV fongmi HEAD `d45b53a…`，tarball 54,618,409B）
+
+## P2 进展 — G6（2026-11-07，工部）
+
+- 底本：p2-webhtv `3827b13`（G4 入库）；G5 CI run 42305309320 FAILURE，唯一错误 `MediaItemFactory.java:13: cannot find symbol — import androidx.media3.datasource.IsoUri`（121 错 → 1 错）。
+- 本轨三件事（同批，不拆轮）：
+  1. **IsoUri 手写类并入 mpv AAR**：G3 手写类 `work/g3/handwritten2/androidx/media3/datasource/IsoUri.java` 原文（825B，sha256 `96d668ef…`，仅 import `android.net.Uri`）编入 `lib-mpvplayer-release.aar`，classes.jar 201 → 202 类，其余 201 类逐字节不动，8 个 `.so` md5 不动。新 AAR 100,709,748B（+514B），sha256 `f8c3a24150884d56ca9caaeec3292b131ad3fd00c3c28aa9f61e8551438b719b`。不编 fork datasource AAR（fork 全树 0 命中），不改 app 引用，不另立小 AAR。`iso_edition_index` 编码假设未经真机验证，编译过 ≠ ISO 功能通。
+  2. **T1 media3 exclusion**：6 个保留 stock 声明（dash／hls／rtsp／datasource／datasource-okhttp／session）各加 5 条 exclusion（common／exoplayer／ui／extractor／effect）。POM 实证（Google Maven 1.11.0）＋本地解包精算：无 exclusion 时 6 声明 transitive 带回 stock common／exoplayer／extractor 共 **1,741 个重复类**（同名全量 1,830）；exclusion 按模块收窄，不用 blanket group exclude，container／datasource／decoder／database 无 fork 替代品、继续走 stock Maven。
+  3. **T2 ndkVersion**：`app/build.gradle` 的 `android{}` 内加 `ndkVersion "27.3.13750724"`；workflow 的 Pin NDK 步骤保留作 CI 侧断言。
+- 提交信息：`G6: IsoUri into mpv AAR + media3 exclusions (T1) + ndkVersion 27.3.13750724 (T2)`。
+- CI run id 与结论、出口 6 条逐条判定：见工部回单 `~/workspace/apkwork/musenbd_p2/work/g6/BUILD_G6.md`（不入库）。
