@@ -102,18 +102,40 @@ for ABI in arm64-v8a armeabi-v7a; do
     -Wl,--exclude-libs,libplacebo.a $EXTRA_LINK
   echo "--- readelf -d $ABI/libffmpegJNI.so NEEDED:"
   readelf -d "$OUT/libffmpegJNI-$ABI.so" | grep -E 'NEEDED|SONAME' || true
-  # No --no-undefined: libplacebo.a needs float/double std::from_chars,
-  # which NDK 27's libc++ lacks (added in LLVM 19 / NDK 28+). The two
-  # symbols resolve at runtime from the APK's libc++_shared.so (mpv AAR
-  # copy, nm-verified). check-undefined.py proves nothing ELSE is left
-  # unresolved.
+  # Proof link: libplacebo.a needs float/double std::from_chars, which
+  # NDK 27's libc++ (LLVM 18) lacks (added in LLVM 19 / NDK 28+), so the
+  # normal link runs WITHOUT --no-undefined and leaves exactly those two
+  # symbols undefined until runtime, where they resolve from the APK's
+  # libc++_shared.so (mpv AAR copy, nm-verified to export both, both ABIs).
+  # The proof link re-links the same objects WITH --no-undefined, adding
+  # only the runner-preinstalled NDK 29 libc++_shared.so as an explicit
+  # input (link-time resolution oracle, NOT a toolchain switch: the
+  # compile still uses NDK 27 clang/headers). Shared-lib inputs contribute
+  # no code to the output, so the two links must be byte-identical; cmp
+  # proves the extra input changed nothing, and --no-undefined passing
+  # proves every undefined symbol resolves from the real library set
+  # (unified libffmpeg.so + NDK 27 sysroot stubs + NDK 29 libc++).
+  # (run-3/run-4 lesson: NDK sysroot stub paths are not enumerable
+  # reliably, so enumerating providers in Python was abandoned in favour
+  # of letting the linker itself be the oracle.)
   case "$ABI" in
-    arm64-v8a)   CHECK_TRIPLE="aarch64-linux-android" ;;
-    armeabi-v7a) CHECK_TRIPLE="arm-linux-androideabi" ;;
+    arm64-v8a)   PROOF_TRIPLE="aarch64-linux-android" ;;
+    armeabi-v7a) PROOF_TRIPLE="arm-linux-androideabi" ;;
   esac
-  python3 scripts/ffmpeg-aar/check-undefined.py \
-    "$OUT/libffmpegJNI-$ABI.so" "$NDK_DIR" \
-    "$ANDROID_HOME/ndk/29.0.14206865" "$UNIFIED/$ABI/libffmpeg.so" "$CHECK_TRIPLE"
+  NDK29_CXX="$(find "$ANDROID_HOME/ndk/29.0.14206865" -name 'libc++_shared.so' \
+    -path "*${PROOF_TRIPLE}*" | head -n 1)"
+  [ -n "$NDK29_CXX" ] || { echo "FATAL: NDK29 libc++_shared.so not found"; exit 1; }
+  echo "proof libc++_shared.so: $NDK29_CXX"
+  # shellcheck disable=SC2086
+  "$TC/${TRIPLE}-clang++" -shared -Wl,-soname,libffmpegJNI.so \
+    -o "$OUT/libffmpegJNI-$ABI-proof.so" "$OBJDIR"/*.o "$NDK29_CXX" \
+    "$UNIFIED/$ABI/libffmpeg.so" "$FF/renderer-sdk/$ABI/lib/libplacebo.a" \
+    -landroid -lEGL -lGLESv3 -ldl -lm -llog -pthread \
+    -Wl,--exclude-libs,libplacebo.a -Wl,--no-undefined $EXTRA_LINK
+  cmp "$OUT/libffmpegJNI-$ABI.so" "$OUT/libffmpegJNI-$ABI-proof.so" \
+    && echo "proof link: byte-identical, all symbols resolve" \
+    || { echo "FATAL: proof link output differs from normal link"; exit 1; }
+  rm -f "$OUT/libffmpegJNI-$ABI-proof.so"
   ls -l "$OUT/libffmpegJNI-$ABI.so"
 done
 
