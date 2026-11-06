@@ -150,8 +150,10 @@ echo "=== [4/5] Java build via fork Gradle (:lib-decoder-ffmpeg) ==="
 cd "$FORK_DIR"
 chmod +x gradlew
 ./gradlew :lib-decoder-ffmpeg:compileReleaseJavaWithJavac --no-daemon --console=plain --stacktrace
-CLASS_FILE="$(find libraries/decoder_ffmpeg/build -name 'FfmpegLibrary.class' | head -n 1)"
-[ -n "$CLASS_FILE" ] || { echo "FATAL: FfmpegLibrary.class not found under libraries/decoder_ffmpeg/build"; find libraries/decoder_ffmpeg/build -maxdepth 4 -type d | head -30; exit 1; }
+# media3 redirects module build dirs under <root>/buildout (not
+# libraries/decoder_ffmpeg/build), so search the whole fork tree.
+CLASS_FILE="$(find . -name 'FfmpegLibrary.class' -not -path '*/test/*' | head -n 1)"
+[ -n "$CLASS_FILE" ] || { echo "FATAL: FfmpegLibrary.class not found under $FORK_DIR"; ls; exit 1; }
 echo "CLASS_FILE=$CLASS_FILE"
 CLASSES_ROOT="$(dirname "$CLASS_FILE" | sed 's|/androidx/media3/decoder/ffmpeg$||')"
 echo "CLASSES_ROOT=$CLASSES_ROOT"
