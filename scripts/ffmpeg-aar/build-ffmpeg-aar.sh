@@ -72,13 +72,13 @@ echo "$SHA256_FFMPEG_ARM64  $UNIFIED/arm64-v8a/libffmpeg.so" | sha256sum -c -
 echo "$SHA256_FFMPEG_ARMV7  $UNIFIED/armeabi-v7a/libffmpeg.so" | sha256sum -c -
 ls -l "$UNIFIED/arm64-v8a/libffmpeg.so" "$UNIFIED/armeabi-v7a/libffmpeg.so"
 
-echo "=== [3/5] JNI build with pinned NDK clang (API 21, both ABIs) ==="
+echo "=== [3/5] JNI build with pinned NDK clang (API 23, both ABIs) ==="
 TC="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
 JNI_SRCS="ffmain.cc ffcommon.cc ffaudio.cc ffvideo.cc ffvideo_frame.cc ffvideo_gles.cc ffvideo_libav.c ffvideo_placebo.cc"
 for ABI in arm64-v8a armeabi-v7a; do
   case "$ABI" in
-    arm64-v8a)   TRIPLE="aarch64-linux-android21" ; EXTRA_LINK="-Wl,-Bsymbolic" ;;
-    armeabi-v7a) TRIPLE="armv7a-linux-androideabi21" ; EXTRA_LINK="" ;;
+    arm64-v8a)   TRIPLE="aarch64-linux-android23" ; EXTRA_LINK="-Wl,-Bsymbolic" ;;
+    armeabi-v7a) TRIPLE="armv7a-linux-androideabi23" ; EXTRA_LINK="" ;;
   esac
   echo "--- ABI $ABI (triple $TRIPLE)"
   OBJDIR="$OUT/obj-$ABI"; mkdir -p "$OBJDIR"

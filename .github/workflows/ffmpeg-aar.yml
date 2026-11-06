@@ -32,8 +32,14 @@ jobs:
           packages: platform-tools
 
       - name: Build ffmpeg AAR (NDK pinned 27.3.13750724)
+        # run-1 lesson (42297774540): a failing build script exited the
+        # step with SUCCESS because the `| tee` pipeline masked its exit
+        # code. pipefail + an artifact-existence guard make a silent
+        # success impossible.
         run: |
+          set -o pipefail
           bash scripts/ffmpeg-aar/build-ffmpeg-aar.sh 2>&1 | tee build-ffmpeg-aar.log
+          test -f out-ffmpeg-aar/lib-decoder-ffmpeg-release.aar
 
       - name: Upload ffmpeg AAR artifact
         if: always()
