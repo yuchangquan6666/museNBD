@@ -1,0 +1,47 @@
+# diag(g4-ffmpeg): build lib-decoder-ffmpeg-release.aar ONLY (diagnostic).
+# DO NOT MERGE. No app code is built, no app CI runs.
+# NDK is pinned to 27.3.13750724 (runner preinstalled default); the build
+# script asserts the revision and fails on any other version, so Gradle
+# can never silently substitute the floating 28.2 side-by-side install.
+name: Build ffmpeg AAR (diagnostic)
+
+on:
+  push:
+    branches: [diag/ffmpeg-aar]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ffmpeg-aar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK (platform-tools only, runner SDK kept)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Build ffmpeg AAR (NDK pinned 27.3.13750724)
+        run: |
+          bash scripts/ffmpeg-aar/build-ffmpeg-aar.sh 2>&1 | tee build-ffmpeg-aar.log
+
+      - name: Upload ffmpeg AAR artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-aar
+          path: |
+            out-ffmpeg-aar/lib-decoder-ffmpeg-release.aar
+            out-ffmpeg-aar/ffmpeg-classes.jar
+            build-ffmpeg-aar.log
+          if-no-files-found: warn
