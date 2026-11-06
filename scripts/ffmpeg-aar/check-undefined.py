@@ -12,9 +12,16 @@ copy on the runner is used here as a second oracle.
 
 Rule: UND(libffmpegJNI.so) minus DEF(all providers) must be EXACTLY the
 allowlist. Anything else unresolved fails the build.
+
+Providers are discovered with find (never a guessed path): the unified
+libffmpeg.so, the NDK 27 sysroot stubs for the linked system libs, the
+NDK 27 libc++_shared.so, and the NDK 29 libc++_shared.so (oracle).
+Symbols are read with readelf --dyn-syms, which works on NDK stub .so
+files where nm -D sees nothing (run-3 lesson, 42298582892).
 """
 import glob
 import os
+import re
 import subprocess
 import sys
 
@@ -22,47 +29,64 @@ ALLOWLIST = {
     "_ZNSt6__ndk127__from_chars_floating_pointIfEENS_19__from_chars_resultIT_EEPKcS5_NS_12chars_formatE",
     "_ZNSt6__ndk127__from_chars_floating_pointIdEENS_19__from_chars_resultIT_EEPKcS5_NS_12chars_formatE",
 }
+SYSTEM_LIBS = ["libc.so", "libm.so", "libdl.so", "liblog.so",
+               "libandroid.so", "libEGL.so", "libGLESv3.so"]
 
 
-def syms(path, undefined):
-    flag = "--undefined-only" if undefined else "--defined-only"
-    out = subprocess.run(["nm", "-D", flag, path], capture_output=True, text=True)
+def readelf_syms(path, want_undefined):
+    out = subprocess.run(["readelf", "--dyn-syms", "-W", path],
+                         capture_output=True, text=True)
     if out.returncode != 0:
-        raise SystemExit("nm failed on %s: %s" % (path, out.stderr.strip()))
+        raise SystemExit("readelf failed on %s: %s" % (path, out.stderr.strip()))
     names = set()
     for line in out.stdout.splitlines():
-        parts = line.split()
-        if len(parts) >= 3 and parts[1] in ("U", "w", "T", "W", "D", "B", "R"):
-            names.add(parts[2].split("@")[0])
-        elif len(parts) == 2 and parts[0] in ("U", "w"):
-            names.add(parts[1].split("@")[0])
+        m = re.match(r"\s*\d+:\s+[0-9a-f]+\s+\d+\s+\S+\s+\S+\s+\S+\s+(\S+)\s+(\S+)", line)
+        if not m:
+            continue
+        ndx, name = m.group(1), m.group(2).split("@")[0]
+        if not name:
+            continue
+        if want_undefined and ndx == "UND":
+            names.add(name)
+        elif not want_undefined and ndx != "UND":
+            names.add(name)
     return names
+
+
+def find_lib(root, triple, name):
+    """Find <name> under sysroot/usr/lib/<triple>*, prefer highest API dir."""
+    cands = glob.glob(os.path.join(root, "toolchains/llvm/prebuilt/linux-x86_64/"
+                                   "sysroot/usr/lib", triple + "*", name))
+    cands += glob.glob(os.path.join(root, "toolchains/llvm/prebuilt/linux-x86_64/"
+                                    "sysroot/usr/lib", triple, name))
+    cands = sorted(set(cands))
+    if not cands:
+        raise SystemExit("provider not found: %s under %s" % (name, root))
+    return cands[-1]
 
 
 def main():
     so_path, ndk27, ndk29, unified, triple = sys.argv[1:6]
-    sysroot_lib = os.path.join(
-        ndk27, "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib", triple)
     providers = [unified]
-    for cand in glob.glob(os.path.join(sysroot_lib, "*.so")):
-        providers.append(cand)
-    ndk29_cxx = os.path.join(
-        ndk29, "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib",
-        triple, "libc++_shared.so")
-    if not os.path.isfile(ndk29_cxx):
-        raise SystemExit("NDK29 libc++_shared.so not found at %s" % ndk29_cxx)
+    for lib in SYSTEM_LIBS:
+        providers.append(find_lib(ndk27, triple, lib))
+    providers.append(find_lib(ndk27, triple, "libc++_shared.so"))
+    ndk29_cxx = find_lib(ndk29, triple, "libc++_shared.so")
     providers.append(ndk29_cxx)
+    print("providers (%d):" % len(providers))
+    for p in providers:
+        print("  " + p)
     # Oracle premise: NDK 29's libc++ must define both allowlisted symbols.
-    def29 = syms(ndk29_cxx, undefined=False)
+    def29 = readelf_syms(ndk29_cxx, want_undefined=False)
     for sym in sorted(ALLOWLIST):
-        print(("PASS " if sym in def29 else "FAIL ") +
-              "NDK29 libc++_shared.so defines " + sym.split("EENS_")[0][-40:])
-        if sym not in def29:
+        ok = sym in def29
+        print(("PASS " if ok else "FAIL ") + "NDK29 libc++ defines " + sym)
+        if not ok:
             raise SystemExit("oracle premise broken: NDK29 libc++ lacks " + sym)
     provided = set()
     for p in providers:
-        provided |= syms(p, undefined=False)
-    und = syms(so_path, undefined=True)
+        provided |= readelf_syms(p, want_undefined=False)
+    und = readelf_syms(so_path, want_undefined=True)
     missing = und - provided
     print("undefined in %s: %d; unresolved after providers: %d"
           % (os.path.basename(so_path), len(und), len(missing)))
