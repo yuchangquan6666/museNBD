@@ -132,9 +132,16 @@ for ABI in arm64-v8a armeabi-v7a; do
     "$UNIFIED/$ABI/libffmpeg.so" "$FF/renderer-sdk/$ABI/lib/libplacebo.a" \
     -landroid -lEGL -lGLESv3 -ldl -lm -llog -pthread \
     -Wl,--exclude-libs,libplacebo.a -Wl,--no-undefined $EXTRA_LINK
-  cmp "$OUT/libffmpegJNI-$ABI.so" "$OUT/libffmpegJNI-$ABI-proof.so" \
-    && echo "proof link: byte-identical, all symbols resolve" \
-    || { echo "FATAL: proof link output differs from normal link"; exit 1; }
+  # NOTE: cmp is informational only — the proof link may reorder
+  # DT_NEEDED (first diff observed run-5 at byte 5989). The gate is the
+  # semantic comparison below.
+  if cmp -s "$OUT/libffmpegJNI-$ABI.so" "$OUT/libffmpegJNI-$ABI-proof.so"; then
+    echo "proof link: byte-identical to normal link"
+  else
+    echo "proof link: bytes differ (expected: DT_NEEDED order); running semantic comparison"
+  fi
+  python3 scripts/ffmpeg-aar/compare-so.py \
+    "$OUT/libffmpegJNI-$ABI.so" "$OUT/libffmpegJNI-$ABI-proof.so"
   rm -f "$OUT/libffmpegJNI-$ABI-proof.so"
   ls -l "$OUT/libffmpegJNI-$ABI.so"
 done
