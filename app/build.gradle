@@ -186,4 +186,11 @@ dependencies {
     coreLibraryDesugaring libs.desugar
 }
 
+// DIAGNOSTIC ONLY (diag/g3-errors, DO NOT MERGE): raise the javac error cap
+// so CI logs the FULL error list instead of stopping at the first 100.
+// No product change; delete this block before any merge.
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xmaxerrs', '10000']
+}
+
 if (file('test.gradle').isFile()) apply from: 'test.gradle'
