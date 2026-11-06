@@ -65,6 +65,24 @@ jobs:
             echo "symlinked platforms/android-37 -> android-37.0"
           fi
 
+      - name: Pin NDK 27.3.13750724 (no floating NDK installs)
+        # D7/CI 42292691735 lesson: without an explicit pin, Gradle
+        # silently side-by-side-installed NDK 28.2.13676358 during the
+        # build. The ffmpeg JNI objects in the AARs were built against
+        # NDK 27.3.13750724; a floating NDK must never substitute it.
+        # The app declares no ndkVersion anywhere, so this step is the
+        # single pinning point: it asserts the preinstalled NDK and
+        # exports ANDROID_NDK_HOME for every later step.
+        run: |
+          set -euo pipefail
+          NDK_PIN="27.3.13750724"
+          NDK_DIR="$ANDROID_HOME/ndk/$NDK_PIN"
+          test -d "$NDK_DIR" || { echo "pinned NDK $NDK_PIN missing; preinstalled NDKs:"; ls "$ANDROID_HOME/ndk/"; exit 1; }
+          NDK_REV="$(grep '^Pkg.Revision' "$NDK_DIR/source.properties" | sed 's/.*= *//')"
+          test "$NDK_REV" = "$NDK_PIN" || { echo "NDK revision $NDK_REV != pinned $NDK_PIN"; exit 1; }
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "pinned NDK $NDK_PIN OK"
+
       - name: Generate ephemeral CI signing config (debug only, not committed)
         # app/build.gradle 在配置期即无条件读取根目录 local.properties，
         # 且 debug 与 release 均用同一 release 签名配置；CI 内现生成
