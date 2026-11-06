@@ -153,6 +153,8 @@ chmod +x gradlew
 # media3 redirects module build dirs under <root>/buildout (not
 # libraries/decoder_ffmpeg/build), so search the whole fork tree.
 CLASS_FILE="$(find . -name 'FfmpegLibrary.class' -not -path '*/test/*' | head -n 1)"
+# find ran under $FORK_DIR, but step [5/5] runs under $ROOT: absolutize.
+CLASS_FILE="$FORK_DIR/${CLASS_FILE#./}"
 [ -n "$CLASS_FILE" ] || { echo "FATAL: FfmpegLibrary.class not found under $FORK_DIR"; ls; exit 1; }
 echo "CLASS_FILE=$CLASS_FILE"
 CLASSES_ROOT="$(dirname "$CLASS_FILE" | sed 's|/androidx/media3/decoder/ffmpeg$||')"
