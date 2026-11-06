@@ -99,9 +99,21 @@ for ABI in arm64-v8a armeabi-v7a; do
     -o "$OUT/libffmpegJNI-$ABI.so" "$OBJDIR"/*.o \
     "$UNIFIED/$ABI/libffmpeg.so" "$FF/renderer-sdk/$ABI/lib/libplacebo.a" \
     -landroid -lEGL -lGLESv3 -ldl -lm -llog -pthread \
-    -Wl,--exclude-libs,libplacebo.a -Wl,--no-undefined $EXTRA_LINK
+    -Wl,--exclude-libs,libplacebo.a $EXTRA_LINK
   echo "--- readelf -d $ABI/libffmpegJNI.so NEEDED:"
   readelf -d "$OUT/libffmpegJNI-$ABI.so" | grep -E 'NEEDED|SONAME' || true
+  # No --no-undefined: libplacebo.a needs float/double std::from_chars,
+  # which NDK 27's libc++ lacks (added in LLVM 19 / NDK 28+). The two
+  # symbols resolve at runtime from the APK's libc++_shared.so (mpv AAR
+  # copy, nm-verified). check-undefined.py proves nothing ELSE is left
+  # unresolved.
+  case "$ABI" in
+    arm64-v8a)   CHECK_TRIPLE="aarch64-linux-android" ;;
+    armeabi-v7a) CHECK_TRIPLE="arm-linux-androideabi" ;;
+  esac
+  python3 scripts/ffmpeg-aar/check-undefined.py \
+    "$OUT/libffmpegJNI-$ABI.so" "$NDK_DIR" \
+    "$ANDROID_HOME/ndk/29.0.14206865" "$UNIFIED/$ABI/libffmpeg.so" "$CHECK_TRIPLE"
   ls -l "$OUT/libffmpegJNI-$ABI.so"
 done
 
