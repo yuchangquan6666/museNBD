@@ -70,9 +70,10 @@ jobs:
         # silently side-by-side-installed NDK 28.2.13676358 during the
         # build. The ffmpeg JNI objects in the AARs were built against
         # NDK 27.3.13750724; a floating NDK must never substitute it.
-        # The app declares no ndkVersion anywhere, so this step is the
-        # single pinning point: it asserts the preinstalled NDK and
-        # exports ANDROID_NDK_HOME for every later step.
+        # The app already pins ndkVersion "27.3.13750724" in app/build.gradle
+        # (G6/T2, the AGP-side pin); this step is the second line of defence
+        # (belt and braces): it asserts the preinstalled NDK and exports
+        # ANDROID_NDK_HOME for every later step.
         run: |
           set -euo pipefail
           NDK_PIN="27.3.13750724"

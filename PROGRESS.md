@@ -53,3 +53,13 @@
   3. **T2 ndkVersion**：`app/build.gradle` 的 `android{}` 内加 `ndkVersion "27.3.13750724"`；workflow 的 Pin NDK 步骤保留作 CI 侧断言。
 - 提交信息：`G6: IsoUri into mpv AAR + media3 exclusions (T1) + ndkVersion 27.3.13750724 (T2)`。
 - CI run id 与结论、出口 6 条逐条判定：见工部回单 `~/workspace/apkwork/musenbd_p2/work/g6/BUILD_G6.md`（不入库）。
+
+## P2 进展 — G7（2026-11-07，工部）
+
+- 底本：p2-webhtv `5dae317`（G6 入库）；G6 CI run 42311426170 FAILURE，新错误仅 1 条——`ExternalFont.java:379: IOException never thrown`（fork-exoplayer 的 `LibassFontFile.getFamilyName(File)` 不声明 throws IOException，javap 亲证全程无文件 I/O；G5 的 IsoUri attribution 错曾遮蔽此条）。
+- 本轨三件事（同批，不拆轮）：
+  1. **ExternalFont :379 改一行**：`app/src/main/java/com/muse/android/NBD/player/subtitle/ExternalFont.java:379`，`catch (IOException | RuntimeException e)` → `catch (RuntimeException e)`。`import java.io.IOException` 保留（同文件 14 处他处在用）；`:206 requireFamilyName` 调用点不动；RuntimeException 分支保留。不碰 fork AAR，不碰其它文件。编译过 ≠ ISO 功能通（`iso_edition_index` 编码假设未经真机验证，真机另验）。
+  2. **D2 workflow 注释同步改**：`.github/workflows/build-base.yml` 的 Pin NDK 步骤注释以 `app/build.gradle:46` 为准改写——app 已在 G6/T2 声明 `ndkVersion "27.3.13750724"`（AGP 侧钉死点），workflow 步骤只是 belt and braces 的第二道保险，不再称“app 无 ndkVersion”“唯一钉死点”。
+  3. **D3 归因收敛（文档层）**：NDK 28.2 浮动安装的归因收敛为“配置期发生的浮动安装，时序上紧跟 `:nodejs` 配置，请求方未证实”（G6 回单称“安装源是 `:nodejs` 子工程的配置期行为”只有时序证据）。D3 根治调查（查配置期 NDK 请求来源）另立调查项，不在本轨做。
+- 提交信息：`G7: ExternalFont catch fix + workflow comment (D2) + NDK attribution convergence (D3)`。
+- CI run id 与结论、出口 6 条逐条判定：见工部回单 `~/workspace/apkwork/musenbd_p2/work/g7/BUILD_G7.md`（不入库）。
