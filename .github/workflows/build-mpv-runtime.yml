@@ -1,0 +1,184 @@
+# museNBD G8(a) · host + mpv runtime paired build (testkey)
+#
+# 目的：同一 CI run、同一把 testkey 签名，重编 host APK（mobile debug，
+# 与 G7 同形态）＋自建 mpv runtime APK（arm64 + arm32），使
+# RuntimeModule.verifyPackage() 的签名集合相等校验能通过。
+# G7 host 用一次性 ci-debug keystore 签名（密钥已失），绝不能与本轨
+# runtime 配对；故 host 必须同 run 重编，不得沿用 G7 产物。
+#
+# 触发：仅 workflow_dispatch（消耗签名 secret，产物为配对签名，
+# 不随每次 push 自动跑）。
+# 不改 build-base.yml：SDK／NDK／签名步骤从 build-base 抄过来，
+# 不抽公共 job，避免一次改动同时影响两条线。
+# 红线：不升 mpv 0.42.0、不升 libplacebo、不改任何校验口径、
+# 不改 build-base.yml、不碰 main／p1-skeleton。
+name: Build mpv runtime (G8a)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-mpv-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK (newer cmdline-tools, no obsolete tools package)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install SDK platform and build-tools (per base config)
+        run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
+          echo "SDKMANAGER=$SDKMANAGER"
+          "$SDKMANAGER" --list 2>/dev/null | grep -E "build-tools;37" || true
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" \
+            "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          ls "$ANDROID_HOME/platforms/" | grep -E "^android-37" || true
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ] && [ -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+            echo "symlinked platforms/android-37 -> android-37.0"
+          fi
+
+      - name: Pin NDK 27.3.13750724 (no floating NDK installs)
+        run: |
+          set -euo pipefail
+          NDK_PIN="27.3.13750724"
+          NDK_DIR="$ANDROID_HOME/ndk/$NDK_PIN"
+          test -d "$NDK_DIR" || { echo "pinned NDK $NDK_PIN missing; preinstalled NDKs:"; ls "$ANDROID_HOME/ndk/"; exit 1; }
+          NDK_REV="$(grep '^Pkg.Revision' "$NDK_DIR/source.properties" | sed 's/.*= *//')"
+          test "$NDK_REV" = "$NDK_PIN" || { echo "NDK revision $NDK_REV != pinned $NDK_PIN"; exit 1; }
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "pinned NDK $NDK_PIN OK"
+
+      - name: Decode testkey and write local.properties
+        # 替代 build-base 的“Generate ephemeral CI signing config”步，
+        # 两者不得并存。local.properties 已被 .gitignore 排除，不会入仓；
+        # testkey.p12 是 runner 临时文件，run 结束即销毁，绝不 git add。
+        # 绝不 cat local.properties、绝不 printenv、绝不回显口令。
+        # storeFile 必须写绝对路径：runtime/build.gradle 以 app/ 为基准
+        # 解析相对路径，只有绝对路径才原样生效。
+        env:
+          TESTKEY_P12_B64: ${{ secrets.MUSENBD_TESTKEY_P12 }}
+          TESTKEY_PASS: ${{ secrets.MUSENBD_TESTKEY_PASS }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TESTKEY_P12_B64" | base64 -d > "$GITHUB_WORKSPACE/testkey.p12"
+          chmod 600 "$GITHUB_WORKSPACE/testkey.p12"
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "storeFile=$GITHUB_WORKSPACE/testkey.p12"
+            echo "keyAlias=android"
+            echo "storePassword=$TESTKEY_PASS"
+          } > local.properties
+          ls -l local.properties testkey.p12
+
+      - name: Assert mpv AAR inputs present
+        # lib-*.aar 被 .gitignore 排除在仓外（上游 git-ignored 外部输入）。
+        # G7 run 已证实分支上有 AAR，但缺失即在 VerifyMpvNativeTask／
+        # PrepareRuntimeTask 处失败；此处先断言，早失败、早定位。
+        run: |
+          set -euo pipefail
+          ls -l app/libs/lib-mpvplayer-release.aar app/libs/lib-decoder-ffmpeg-release.aar
+          test -f app/libs/lib-mpvplayer-release.aar
+          test -f app/libs/lib-decoder-ffmpeg-release.aar
+          echo "mpv AAR inputs present"
+
+      - name: Build host APK (testkey)
+        # 与 build-base 同任务名：flavor mobile + buildType debug
+        # = assembleMobileDebug；产物命名由 AbiApkPackaging 定为
+        # app-mobile-<abi>-debug.apk（双 ABI 分包）。
+        # 用 debug 而不用 release：app/build.gradle 使 debug 在签名配置
+        # 存在时共用 release 签名配置（即 testkey），且 debug 不开
+        # minify／shrink，与 G7 产物同形态、可直接对比。
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleMobileDebug --stacktrace --console=plain 2>&1 | tee build-host-g8a.log
+
+      - name: Build runtime APK (arm64 + arm32)
+        # 必须从 runtime/ 目录跑：runtime/ 内无 gradlew，且根
+        # settings.gradle 的 include 清单里没有 :runtime，在根目录直接跑
+        # assembleArm64Release 会失败（任务不存在）。
+        # 版本定死：tvMpvVersionCode=1，tvMpvVersionName=1.0.0.0
+        # （自建第一版；刻意不取上游 catalog 的 110／1.1.0）。
+        run: |
+          set -o pipefail
+          cd runtime && ../gradlew assembleArm64Release assembleArm32Release \
+            -PtvRuntimeModule=mpv -PtvMpvVersionCode=1 -PtvMpvVersionName=1.0.0.0 \
+            --stacktrace --console=plain 2>&1 | tee ../build-runtime-g8a.log
+
+      - name: Verify pairing (host + runtime, same run, same key)
+        # 任一失败即本 job 失败，不得靠人工事后发现。
+        # 指纹相等性由人工在日志里比对两行 SHA-256 digest
+        # （均为 testkey 全值 A4:0D:A8:0A:…:F5:DC）。
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          HOST_APK="app/build/outputs/apk/mobile/debug/app-mobile-arm64-v8a-debug.apk"
+          RT_APK="runtime/build/mpv/outputs/apk/arm64/release/runtime-mpv-arm64_v8a.apk"
+          "$APKSIGNER" verify --print-certs "$HOST_APK" "$RT_APK"
+          "$AAPT" dump badging "$HOST_APK" | head -n 3
+          "$AAPT" dump badging "$RT_APK" | head -n 3
+          python3 - <<'EOF'
+          import json, zipfile
+          z = zipfile.ZipFile("runtime/build/mpv/outputs/apk/arm64/release/runtime-mpv-arm64_v8a.apk")
+          meta = json.loads(z.read("assets/runtime.json"))
+          assert meta["module"] == "mpv" and meta["packageName"] == "com.fongmi.runtime.mpv"
+          assert meta["compatibilityId"] == "mpv-jni-ffmpeg-shared-v1"
+          assert meta["versionCode"] == 1 and meta["versionName"] == "1.0.0.0"
+          assert meta["hostLibraries"]["libc++_shared.so"] == "7466ed097631a564ed6bff0b47768caa76bf03270d2047b5a65c03f497b824df"
+          assert sorted(p["path"] for p in meta["files"]) == ["lib/arm64-v8a/libmpv.so", "lib/arm64-v8a/libplayer.so"]
+          for n in ("lib/arm64-v8a/libmpv.so", "lib/arm64-v8a/libplayer.so"):
+              assert z.getinfo(n).compress_type == zipfile.ZIP_STORED, n
+          print("pairing check OK")
+          EOF
+
+      - name: Upload host APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g8a-host-apks
+          path: app/build/outputs/apk/mobile/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload runtime APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpv-runtime-apks
+          path: runtime/build/mpv/outputs/apk/*/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload build logs artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g8a-build-logs
+          path: |
+            build-host-g8a.log
+            build-runtime-g8a.log
+          if-no-files-found: warn
+
+      - name: Summarize outputs
+        if: always()
+        run: |
+          echo "--- APK outputs ---"
+          find app/build/outputs runtime/build/mpv/outputs -name "*.apk" -exec ls -l {} \; 2>/dev/null || echo "(no APK produced)"
+          echo "--- host build log tail ---"
+          tail -n 40 build-host-g8a.log 2>/dev/null || echo "(no host build log)"
+          echo "--- runtime build log tail ---"
+          tail -n 40 build-runtime-g8a.log 2>/dev/null || echo "(no runtime build log)"
