@@ -130,7 +130,8 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
           HOST_APK="app/build/outputs/apk/mobile/debug/app-mobile-arm64-v8a-debug.apk"
           RT_APK="runtime/build/mpv/outputs/apk/arm64/release/runtime-mpv-arm64_v8a.apk"
-          "$APKSIGNER" verify --print-certs "$HOST_APK" "$RT_APK"
+          "$APKSIGNER" verify --print-certs "$HOST_APK"
+          "$APKSIGNER" verify --print-certs "$RT_APK"
           "$AAPT" dump badging "$HOST_APK" | head -n 3
           "$AAPT" dump badging "$RT_APK" | head -n 3
           python3 - <<'EOF'
