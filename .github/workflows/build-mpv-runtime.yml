@@ -12,13 +12,20 @@
 # 不抽公共 job，避免一次改动同时影响两条线。
 # 红线：mpv 0.42.0 已就位（步骤 5，版本串 mpv v0.42.0-dirty）、不升 libplacebo、不改任何校验口径、
 # 不改 build-base.yml、不碰 main／p1-skeleton。
+# D-CI5（2026-11-13）：产物上传改走 draft Release 资产（每 run 一个
+# draft release，tag ci-g8a-<run_id>）。原因：Actions artifacts 配额按
+# 账号计，已被 apk-cloud-build 的 4.16GB 占满，两轮 CI 构建全绿但上传
+# 均报 quota hit；删 museNBD 的 93MB、等 6–12h 重算均无效，且绝不删
+# apk-cloud-build 的任何东西。Release 资产不占 Actions artifacts 配额。
+# 权限 contents: write 只为建 release／传资产；构建步骤本身未动。
 name: Build mpv runtime (G8a)
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # contents: write 只为建 draft release 并上传资产（D-CI5）；构建不写仓。
+  contents: write
 
 jobs:
   build-mpv-runtime:
@@ -152,31 +159,60 @@ jobs:
           print("pairing check OK")
           EOF
 
-      - name: Upload host APK artifact
+      - name: Upload APKs to draft release (Release assets)
+        # D-CI5：产物改走 draft Release 资产（原因见文件头）。tag 用 run id
+        # 拼，唯一不撞；四包缺一即失败（与原 upload-artifact 的
+        # if-no-files-found: error 同口径）。
         if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: g8a-host-apks
-          path: app/build/outputs/apk/mobile/debug/*.apk
-          if-no-files-found: error
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ci-g8a-${{ github.run_id }}"
+          APKS=()
+          for pat in \
+            "app/build/outputs/apk/mobile/debug/app-mobile-arm64-v8a-debug.apk" \
+            "app/build/outputs/apk/mobile/debug/app-mobile-armeabi-v7a-debug.apk" \
+            "runtime/build/mpv/outputs/apk/*/release/runtime-mpv-arm64_v8a.apk" \
+            "runtime/build/mpv/outputs/apk/*/release/runtime-mpv-armeabi_v7a.apk"; do
+            for f in $pat; do
+              [ -f "$f" ] && APKS+=("$f")
+            done
+          done
+          if [ "${#APKS[@]}" -ne 4 ]; then
+            echo "expected 4 APKs, found ${#APKS[@]}: ${APKS[*]:-<none>}"
+            exit 1
+          fi
+          ls -l "${APKS[@]}"
+          gh release create "$TAG" "${APKS[@]}" --draft \
+            --title "CI paired build $TAG" \
+            --notes "Build mpv runtime (G8a) run ${{ github.run_number }} (id ${{ github.run_id }}), commit ${{ github.sha }}. Host + mpv runtime APKs, testkey-signed; pairing verified in-job."
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          gh release view "$TAG" --json tagName,url
 
-      - name: Upload runtime APK artifact
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mpv-runtime-apks
-          path: runtime/build/mpv/outputs/apk/*/release/*.apk
-          if-no-files-found: error
-
-      - name: Upload build logs artifact
+      - name: Upload build logs to draft release
+        # 构建失败时无 release，本步静默跳过（不掩盖构建失败）；
+        # 构建成功时把两份日志补传进同一 draft release。
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: g8a-build-logs
-          path: |
-            build-host-g8a.log
-            build-runtime-g8a.log
-          if-no-files-found: warn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ci-g8a-${{ github.run_id }}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "no draft release $TAG (build failed before APK upload); skipping log upload"
+            exit 0
+          fi
+          LOGS=()
+          for f in build-host-g8a.log build-runtime-g8a.log; do
+            [ -f "$f" ] && LOGS+=("$f")
+          done
+          if [ "${#LOGS[@]}" -eq 0 ]; then
+            echo "no build logs found; skipping"
+            exit 0
+          fi
+          gh release upload "$TAG" "${LOGS[@]}" --clobber
+          echo "logs uploaded to $TAG"
 
       - name: Summarize outputs
         if: always()
