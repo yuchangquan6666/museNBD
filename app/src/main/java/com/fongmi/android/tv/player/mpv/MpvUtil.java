@@ -164,7 +164,7 @@ public final class MpvUtil {
 
     static MpvAndroidOptions buildAndroidOptions(File shaderCacheDirectory) {
         boolean motion = isMotionEnabled();
-        MpvAndroidOptions.Builder builder = new MpvAndroidOptions.Builder().setShaderCacheDirectory(shaderCacheDirectory).setAudioPassthroughEnabled(DecodeSetting.isAudioPassThrough()).setDolbyVisionOutputPolicy(DecodeSetting.getDolbyVisionOutputPolicy());
+        MpvAndroidOptions.Builder builder = new MpvAndroidOptions.Builder().setShaderCacheDirectory(shaderCacheDirectory).setAudioPassthroughEnabled(DecodeSetting.isAudioPassThrough());
         builder.setVulkanEnabled(isVulkanSupported() && (PlayerSetting.isMpvVulkan() || motion));
         builder.setGpuNextEnabled(PlayerSetting.isMpvGpuNext() || motion);
         return builder.build();
