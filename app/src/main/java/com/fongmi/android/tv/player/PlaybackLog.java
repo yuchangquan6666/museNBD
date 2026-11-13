@@ -19,8 +19,10 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.setting.DecodeSetting;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.util.Map;
 import java.util.TimeZone;
 
 public final class PlaybackLog {
@@ -116,6 +118,14 @@ public final class PlaybackLog {
         body.add("causes", causes);
         body.addProperty("causesTruncated", cause != null);
         lastError = body;
+    }
+
+    // N8: diagnostic JSON shares the lastError slot (log only, no new UI).
+    // Merged into the existing record so an error capture is never lost.
+    static void recordDiagnostic(JsonObject diagnostic) {
+        JsonObject merged = lastError == null ? new JsonObject() : lastError.deepCopy();
+        for (Map.Entry<String, JsonElement> entry : diagnostic.entrySet()) merged.add(entry.getKey(), entry.getValue());
+        lastError = merged;
     }
 
     private static JsonObject describeCause(Throwable cause) {

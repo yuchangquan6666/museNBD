@@ -1,5 +1,7 @@
 package com.fongmi.android.tv.player.mpv;
 
+import android.view.View;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
@@ -16,6 +18,7 @@ import androidx.media3.common.text.SubtitleOffsets;
 import androidx.media3.common.text.SubtitleSelectionState;
 import androidx.media3.mpvplayer.MpvDecoderMode;
 import androidx.media3.mpvplayer.MpvPlayer;
+import androidx.media3.ui.PlayerView;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.bean.Sub;
@@ -30,6 +33,7 @@ import com.fongmi.android.tv.setting.SubtitleSetting;
 
 import org.json.JSONException;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 
 public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
@@ -40,6 +44,9 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     private final MpvPlayer player;
     private final Runnable updateLog = this::updateLogLevel;
     private final Runnable logListener = () -> App.post(updateLog);
+    // N3: probe surface handle. Weak so a detached Activity view is never
+    // retained by the service-owned engine; cleared on release.
+    private WeakReference<PlayerView> playerViewRef;
 
     public MpvPlayerEngine(Player.Listener listener) {
         List<MpvScripts.Item> scriptItems = MpvUtil.readScripts();
@@ -91,10 +98,24 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     public void release() {
         LogSession.get().removeListener(logListener);
         App.removeCallbacks(updateLog);
+        playerViewRef = null;
         scripts.release();
         player.removeListener(this);
         player.setAudioOutputListener(null);
         player.release();
+    }
+
+    @Override
+    public void bindPlayerView(PlayerView playerView) {
+        playerViewRef = playerView == null ? null : new WeakReference<>(playerView);
+    }
+
+    // N3: the probe's render surface (View per P1: SurfaceView or
+    // TextureView, null when detached). Never a strong reference.
+    @Nullable
+    public View getVideoSurfaceView() {
+        PlayerView playerView = playerViewRef == null ? null : playerViewRef.get();
+        return playerView == null ? null : playerView.getVideoSurfaceView();
     }
 
     @Override
@@ -204,6 +225,28 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     public void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
         if (!getSupportedDecoderModes(trackType).contains(mode)) return;
         player.setVideoDecoderMode(MpvDecoderMode.fromCommonDecoderMode(mode));
+    }
+
+    // P4 (N5): property delegates, one layer over MpvPlayer's public
+    // getProperty* accessors; no (MpvPlayer) cast leaks into PlayerManager.
+    @Nullable
+    public String getPropertyString(String property) {
+        return player.getPropertyString(property);
+    }
+
+    @Nullable
+    public Integer getPropertyInt(String property) {
+        return player.getPropertyInt(property);
+    }
+
+    @Nullable
+    public Double getPropertyDouble(String property) {
+        return player.getPropertyDouble(property);
+    }
+
+    @Nullable
+    public Boolean getPropertyBoolean(String property) {
+        return player.getPropertyBoolean(property);
     }
 
     @Override

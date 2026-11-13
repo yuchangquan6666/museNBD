@@ -10,7 +10,7 @@
 # 不随每次 push 自动跑）。
 # 不改 build-base.yml：SDK／NDK／签名步骤从 build-base 抄过来，
 # 不抽公共 job，避免一次改动同时影响两条线。
-# 红线：不升 mpv 0.42.0、不升 libplacebo、不改任何校验口径、
+# 红线：mpv 0.42.0 已就位（步骤 5，版本串 mpv v0.42.0-dirty）、不升 libplacebo、不改任何校验口径、
 # 不改 build-base.yml、不碰 main／p1-skeleton。
 name: Build mpv runtime (G8a)
 
@@ -26,6 +26,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # lib-mpvplayer-release.aar 走 Git LFS：不加 lfs: true 检出的是指针文件，
+          # Assert 步会通过（指针也是文件）但构建拿到的不是真 AAR。
+          lfs: true
 
       - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4

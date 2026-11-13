@@ -1,8 +1,12 @@
 package com.fongmi.android.tv.player;
 
 import android.net.Uri;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.SurfaceView;
+import android.view.TextureView;
+import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -26,6 +30,12 @@ import androidx.media3.common.text.SubtitleContent;
 import androidx.media3.common.text.SubtitleOffsets;
 import androidx.media3.common.text.SubtitleSelectionState;
 import androidx.media3.exoplayer.iso.IsoDiscPreparation;
+import androidx.media3.mpvplayer.diagnosis.MpvDecodeMemory;
+import androidx.media3.mpvplayer.diagnosis.MpvDecodeMode;
+import androidx.media3.mpvplayer.diagnosis.MpvDecodeStallPolicy;
+import androidx.media3.mpvplayer.diagnosis.MpvFallbackPolicy;
+import androidx.media3.mpvplayer.diagnosis.MpvGreenFramePolicy;
+import androidx.media3.mpvplayer.diagnosis.MpvGreenFrameProbe;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.danmaku.DanmakuConfig;
 
@@ -46,6 +56,7 @@ import com.fongmi.android.tv.player.exo.ExoPlayerEngine;
 import com.fongmi.android.tv.player.media.MediaItemFactory;
 import com.fongmi.android.tv.player.media.PlaySpec;
 import com.fongmi.android.tv.player.mpv.MpvPlayerEngine;
+import com.fongmi.android.tv.player.mpv.MpvDecodeDiagnostics;
 import com.fongmi.android.tv.player.mpv.MpvScriptSession;
 import com.fongmi.android.tv.player.mpv.MpvScripts;
 import com.fongmi.android.tv.player.mpv.MpvUtil;
@@ -60,6 +71,7 @@ import com.fongmi.android.tv.setting.SpeedSetting;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
+import com.github.catvod.utils.Prefers;
 import com.google.common.net.HttpHeaders;
 import com.google.gson.JsonObject;
 
@@ -97,6 +109,23 @@ public class PlayerManager implements ParseCallback {
     private boolean refreshAttempted;
     private boolean mpvDrmExoFallback;
     private boolean initTrack;
+    // P2: diagnostic guard bits (host-owned, volatile, never persisted).
+    private volatile boolean background;
+    private volatile boolean softwareFallback;
+    // P7: software-retry fence state (memory only, never persisted).
+    private boolean retryPending;
+    private long retryPositionMs;
+    private final Runnable retryRestart = this::executeSoftwareRetryRestart;
+    // N2/N3: green-frame probe state (host-owned).
+    private final MpvGreenFrameProbe greenFrameProbe = new MpvGreenFrameProbe();
+    private int greenFrameStreak;
+    private boolean diagnosticOutputReady;
+    // N4: decode-stall sampling state.
+    private final Runnable stallSampler = this::sampleDecodeStall;
+    private boolean stallSampling;
+    private long stallDropBase;
+    private long stallSampleAt;
+    private int stallStrikes;
     private final List<Track> pendingTrackRestore = new ArrayList<>();
 
     public PlayerManager(Callback callback) {
@@ -111,6 +140,11 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void release() {
+        retryPending = false;
+        App.removeCallbacks(retryRestart);
+        greenFrameProbe.cancel();
+        stopStallSampling();
+        diagnosticOutputReady = false;
         timeshift.clear();
         App.removeCallbacks(runnable);
         stopParse();
@@ -152,6 +186,31 @@ public class PlayerManager implements ParseCallback {
     private void resetPlaybackAttempt() {
         playbackId = UUID.randomUUID().toString();
         playbackAttempt = 0;
+        // P2: a new media attempt is a fresh session, the retry bit resets.
+        softwareFallback = false;
+        // N2: a new attempt has not rendered its first frame yet.
+        diagnosticOutputReady = false;
+        greenFrameStreak = 0;
+    }
+
+    // P2: background bit, written only by PlaybackActivity lifecycle.
+    public void setBackground(boolean background) {
+        this.background = background;
+        if (background) {
+            greenFrameProbe.cancel();
+            stopStallSampling();
+        } else if (diagnosticOutputReady) {
+            // P2: resume re-arms the probe when a first frame is already out.
+            armGreenFrameProbe();
+        }
+    }
+
+    public boolean isBackground() {
+        return background;
+    }
+
+    public boolean isSoftwareFallback() {
+        return softwareFallback;
     }
 
     private void logPlaybackAttempt() {
@@ -359,9 +418,13 @@ public class PlayerManager implements ParseCallback {
 
     public void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
         if (getDecoderMode(trackType) == null || !getSupportedDecoderModes(trackType).contains(mode)) return;
+        // P2: a manual mode change ends any diagnostic retry state.
+        softwareFallback = false;
         changeDecoder(() -> {
             engine.setDecoderMode(trackType, mode);
             DecodeSetting.putDecoderMode(getEngine(), trackType, mode);
+            // N9: a manual mode change clears the broken-profile memory.
+            Prefers.remove(MpvDecodeMemory.STORAGE_KEY);
         });
     }
 
@@ -374,6 +437,186 @@ public class PlayerManager implements ParseCallback {
             App.post(runnable, Constant.TIMEOUT_PLAY);
         }
         callback.onDecodeChanged();
+    }
+
+    // P7 (N6): software-retry orchestration. The total gate runs first;
+    // any gate failure returns silently (no error, no toast).
+    public void retryCurrentWithSoftware(String reason, boolean learn) {
+        retryCurrentWithSoftware(reason, learn, false);
+    }
+
+    // N7 uses this form so the media/native_event reasons pass the gate
+    // only when the caller vetted a video decode error.
+    private void retryCurrentWithSoftware(String reason, boolean learn, boolean allowMediaAndNative) {
+        if (!canRetryInSoftware(reason, allowMediaAndNative)) return;
+        if (learn && engine instanceof MpvPlayerEngine mpv) {
+            String profile = MpvDecodeDiagnostics.currentDecodeProfile(mpv);
+            MpvDecodeMemory memory = new MpvDecodeMemory(Prefers.getString(MpvDecodeMemory.STORAGE_KEY));
+            if (memory.learn(profile)) Prefers.put(MpvDecodeMemory.STORAGE_KEY, memory.store());
+        }
+        long positionMs = getPosition();
+        if (positionMs == C.TIME_UNSET || positionMs < 0) positionMs = C.TIME_UNSET;
+        // Set before stopping: hwdec-current may still report mediacodec
+        // until the old file is gone, the bit closes that window.
+        softwareFallback = true;
+        retryPositionMs = positionMs;
+        if (engine != null) engine.setDecoderMode(C.TRACK_TYPE_VIDEO, DecoderMode.FFMPEG);
+        stop();
+        // Stop fence, 3000ms max: restart on STATE_IDLE, or on timeout.
+        retryPending = true;
+        App.post(retryRestart, 3000);
+    }
+
+    private boolean canRetryInSoftware(String reason, boolean allowMediaAndNative) {
+        if (player == null || engine == null || spec == null || spec.getUrl() == null) return false;
+        MediaItem current = player.getCurrentMediaItem();
+        if (current == null || !TextUtils.equals(current.mediaId, spec.getKey())) return false;
+        if (engine.getType() != PlayerEngine.Type.MPV) return false;
+        if (!(engine instanceof MpvPlayerEngine mpv)) return false;
+        // P47: AUTOMATIC must be read from DecodeSetting (persistent), never
+        // from engine.getDecoderMode(), which never reports AUTO.
+        MpvDecodeMode mode = DecodeSetting.getDecoderMode(PlayerSetting.ENGINE_MPV, C.TRACK_TYPE_VIDEO) == DecoderMode.AUTO
+                ? MpvDecodeMode.AUTOMATIC : MpvDecodeMode.SOFTWARE;
+        return MpvFallbackPolicy.canRetryInSoftware(mode, softwareFallback, MpvDecodeDiagnostics.isHardwareDecoder(mpv), reason, allowMediaAndNative);
+    }
+
+    // N7: the host equivalent of the opponent's output.videoDecodeError():
+    // video decoder class PlaybackException codes only.
+    private static boolean isVideoDecodeError(PlaybackException e) {
+        return e.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                || e.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
+                || e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED;
+    }
+
+    // P7 (N10): restore the engine mode when a DIFFERENT film starts after
+    // a diagnostic retry. Same-key restarts (the retry's own) skip this.
+    // Also cancels a pending retry restart for the abandoned film.
+    private void restoreDecoderModeIfNewFilm(PlaySpec next) {
+        if (!softwareFallback || next == null || spec == null) return;
+        if (TextUtils.equals(next.getKey(), spec.getKey())) return;
+        retryPending = false;
+        App.removeCallbacks(retryRestart);
+        if (engine != null) engine.setDecoderMode(C.TRACK_TYPE_VIDEO, DecodeSetting.getDecoderMode(PlayerSetting.ENGINE_MPV, C.TRACK_TYPE_VIDEO));
+        softwareFallback = false;
+    }
+
+    private void executeSoftwareRetryRestart() {
+        if (!retryPending) return;
+        retryPending = false;
+        if (spec == null) return;
+        start(spec, Constant.TIMEOUT_PLAY, retryPositionMs);
+        // The restart is a new media attempt, which clears the bit via
+        // resetPlaybackAttempt; re-assert it so the next film still restores
+        // the engine mode (P7 acceptance: next film returns to hardware).
+        softwareFallback = true;
+    }
+
+    // N2/N3: arm the green-frame probe after the first frame. Guard is the
+    // six-condition gate (P2-5); current()/generation is probe-internal.
+    private void armGreenFrameProbe() {
+        greenFrameStreak = 0;
+        if (!(engine instanceof MpvPlayerEngine mpv)) return;
+        View surface = mpv.getVideoSurfaceView();
+        if (surface == null) {
+            greenFrameProbe.cancel();
+            return;
+        }
+        MpvGreenFrameProbe.Guard guard = () -> diagnosticOutputReady && !background && !softwareFallback
+                && DecodeSetting.getDecoderMode(PlayerSetting.ENGINE_MPV, C.TRACK_TYPE_VIDEO) == DecoderMode.AUTO
+                && MpvDecodeDiagnostics.isHardwareDecoder(mpv);
+        MpvGreenFrameProbe.Listener listener = (success, broken, probes) -> {
+            greenFrameStreak = MpvGreenFramePolicy.nextStreak(greenFrameStreak, broken);
+            if (MpvGreenFramePolicy.shouldFallback(greenFrameStreak)) {
+                retryCurrentWithSoftware("green_frame", true);
+            }
+        };
+        // P1: instanceof dispatch first; null / unknown surfaces never arm.
+        if (surface instanceof SurfaceView surfaceView) {
+            greenFrameProbe.start(surfaceView, guard, listener);
+        } else if (surface instanceof TextureView textureView) {
+            greenFrameProbe.start(textureView, guard, listener);
+        } else {
+            greenFrameProbe.cancel();
+        }
+    }
+
+    // N4: 500ms decode-stall sampling (opponent checkDecodeStall).
+    private void startStallSampling() {
+        if (stallSampling) return;
+        stallSampling = true;
+        stallSampleAt = 0;
+        stallDropBase = 0;
+        stallStrikes = 0;
+        App.post(stallSampler, 500);
+    }
+
+    private void stopStallSampling() {
+        stallSampling = false;
+        stallSampleAt = 0;
+        stallDropBase = 0;
+        stallStrikes = 0;
+        App.removeCallbacks(stallSampler);
+    }
+
+    private void sampleDecodeStall() {
+        if (!stallSampling || player == null || engine == null) return;
+        int state = player.getPlaybackState();
+        if (state == Player.STATE_ENDED || state == Player.STATE_IDLE) {
+            stopStallSampling();
+            return;
+        }
+        App.post(stallSampler, 500);
+        if (!(engine instanceof MpvPlayerEngine mpv)) {
+            // Engine swapped away from MPV (e.g. DRM fallback); the next
+            // MPV first frame re-starts sampling via onRenderedFirstFrame.
+            stopStallSampling();
+            return;
+        }
+        boolean modeAutomatic = DecodeSetting.getDecoderMode(PlayerSetting.ENGINE_MPV, C.TRACK_TYPE_VIDEO) == DecoderMode.AUTO;
+        boolean hardwareAndNotFallback = !softwareFallback && MpvDecodeDiagnostics.isHardwareDecoder(mpv);
+        float speed = player.getPlaybackParameters().speed;
+        boolean sample = MpvDecodeStallPolicy.shouldSample(diagnosticOutputReady, background, !player.getPlayWhenReady(),
+                state == Player.STATE_ENDED, modeAutomatic, hardwareAndNotFallback, speed > 1.0f);
+        if (!sample) {
+            stallSampleAt = 0;
+            stallDropBase = 0;
+            stallStrikes = 0;
+            return;
+        }
+        recordDiagnostic(null, null);
+        Integer drops = mpv.getPropertyInt("decoder-frame-drop-count");
+        if (drops == null || drops < 0) return;
+        long now = SystemClock.elapsedRealtime();
+        if (stallSampleAt == 0 || drops < stallDropBase) {
+            stallSampleAt = now;
+            stallDropBase = drops;
+            stallStrikes = 0;
+            return;
+        }
+        if (now - stallSampleAt < 5000) return;
+        long delta = drops - stallDropBase;
+        long elapsed = now - stallSampleAt;
+        stallSampleAt = now;
+        stallDropBase = drops;
+        MpvDecodeMode mode = modeAutomatic ? MpvDecodeMode.AUTOMATIC : MpvDecodeMode.SOFTWARE;
+        if (MpvDecodeStallPolicy.heavy(delta, elapsed)) stallStrikes++;
+        else stallStrikes = 0;
+        if (MpvDecodeStallPolicy.shouldFallback(mode, softwareFallback, MpvDecodeDiagnostics.isHardwareDecoder(mpv), stallStrikes)) {
+            retryCurrentWithSoftware("decode_stall", false);
+        }
+    }
+
+    // N8: record one diagnostic snapshot into PlaybackLog.lastError.
+    private void recordDiagnostic(@Nullable String errorKind, @Nullable Integer errorCode) {
+        if (!(engine instanceof MpvPlayerEngine mpv)) return;
+        PlaybackLog.recordDiagnostic(MpvDecodeDiagnostics.buildDiagnostic(mpv, surfaceName(mpv.getVideoSurfaceView()), diagnosticOutputReady, errorKind, errorCode));
+    }
+
+    @Nullable
+    private static String surfaceName(@Nullable View surface) {
+        if (surface instanceof SurfaceView) return "SurfaceView";
+        if (surface instanceof TextureView) return "TextureView";
+        return null;
     }
 
     public boolean canSetAudioSetting() {
@@ -618,6 +861,10 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void stop() {
+        retryPending = false;
+        App.removeCallbacks(retryRestart);
+        greenFrameProbe.cancel();
+        stopStallSampling();
         timeshift.clear();
         endSpeedPress();
         pendingPreload = null;
@@ -788,7 +1035,9 @@ public class PlayerManager implements ParseCallback {
         reset();
         clear();
         stopParse();
-        spec = PlaySpec.from(result, key, metadata);
+        PlaySpec next = PlaySpec.from(result, key, metadata);
+        restoreDecoderModeIfNewFilm(next);
+        spec = next;
         boolean needsParse = result.needParse() || result.isUseParse();
         if (needsParse) player.stop();
         startMediaItem(Constant.TIMEOUT_PLAY, startPositionMs, true, false);
@@ -822,6 +1071,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void start(PlaySpec spec, long timeout, long startPositionMs) {
+        restoreDecoderModeIfNewFilm(spec);
         this.spec = spec;
         setMediaItem(timeout, startPositionMs, true);
     }
@@ -837,7 +1087,9 @@ public class PlayerManager implements ParseCallback {
     public void parse(String key, Result result, boolean useParse, MediaMetadata metadata, long startPositionMs, long endingMs) {
         stopParse();
         pendingStartPositionMs = startPositionMs;
-        spec = PlaySpec.fromParse(result, key, metadata).setEnding(endingMs);
+        PlaySpec next = PlaySpec.fromParse(result, key, metadata).setEnding(endingMs);
+        restoreDecoderModeIfNewFilm(next);
+        spec = next;
         parseJob = ParseJob.create(this).start(result, useParse);
     }
 
@@ -1126,6 +1378,15 @@ public class PlayerManager implements ParseCallback {
         @Override
         public void onPlaybackStateChanged(int state) {
             if (state == Player.STATE_READY || state == Player.STATE_ENDED) App.removeCallbacks(runnable);
+            if (state == Player.STATE_IDLE && retryPending) {
+                App.removeCallbacks(retryRestart);
+                executeSoftwareRetryRestart();
+            }
+            if (state == Player.STATE_ENDED && softwareFallback) {
+                // P7: a retried film played through; the next film goes back to hardware.
+                if (engine != null) engine.setDecoderMode(C.TRACK_TYPE_VIDEO, DecodeSetting.getDecoderMode(PlayerSetting.ENGINE_MPV, C.TRACK_TYPE_VIDEO));
+                softwareFallback = false;
+            }
             if (state == Player.STATE_READY) {
                 refreshAttempted = false;
                 startPreloadIfReady();
@@ -1143,6 +1404,24 @@ public class PlayerManager implements ParseCallback {
         @Override
         public void onVideoSizeChanged(@NonNull VideoSize size) {
             videoSize = size;
+        }
+
+        @Override
+        public void onRenderedFirstFrame() {
+            diagnosticOutputReady = true;
+            if (!isMpvEngine()) return;
+            recordDiagnostic(null, null);
+            // N3: known-broken intercept, before arming the probe.
+            if (engine instanceof MpvPlayerEngine mpv) {
+                String profile = MpvDecodeDiagnostics.currentDecodeProfile(mpv);
+                MpvDecodeMemory memory = new MpvDecodeMemory(Prefers.getString(MpvDecodeMemory.STORAGE_KEY));
+                if (!profile.isEmpty() && memory.isBroken(profile)) {
+                    retryCurrentWithSoftware("known_broken_profile", false);
+                    return;
+                }
+            }
+            armGreenFrameProbe();
+            startStallSampling();
         }
 
         @Override
@@ -1177,6 +1456,19 @@ public class PlayerManager implements ParseCallback {
             if (engine.getType() == PlayerEngine.Type.MPV && e.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED && !mpvDrmExoFallback) {
                 fallbackToExoForDrm();
                 return;
+            }
+            // N7: diagnostic error retry, before handleError. The reason
+            // table is small: a video decode error is "media", any other
+            // MPV error is "native_event"; only a video decode error opens
+            // the 5-param gate (isVideoDecodeError).
+            if (engine.getType() == PlayerEngine.Type.MPV) {
+                boolean videoDecodeError = isVideoDecodeError(e);
+                String errorKind = videoDecodeError ? "media" : "native_event";
+                recordDiagnostic(errorKind, e.errorCode);
+                if (canRetryInSoftware(errorKind, videoDecodeError)) {
+                    retryCurrentWithSoftware(errorKind, false, videoDecodeError);
+                    return;
+                }
             }
             PlayerEngine.ErrorAction action = engine.handleError(e);
             if (action != PlayerEngine.ErrorAction.RECOVERED) App.removeCallbacks(runnable);

@@ -1108,6 +1108,11 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
     @Override
     protected void onResume() {
         super.onResume();
+        // P2: visible again, clear the diagnostic background bit.
+        if (mService != null) {
+            PlayerManager player = player();
+            if (player != null && !player.isReleased()) player.setBackground(false);
+        }
         claimBinding();
         setRedirect(false);
         dispatchPendingObservers();
@@ -1127,6 +1132,12 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
     protected void onPause() {
         if (webView != null && !isInPictureInPictureMode()) webView.onPause();
         super.onPause();
+        // P2: picture no longer visible, set the diagnostic background bit
+        // (PlayerManager.setBackground cancels the probe); PiP keeps it armed.
+        if (mService != null && !isInPictureInPictureMode()) {
+            PlayerManager player = player();
+            if (player != null && !player.isReleased()) player.setBackground(true);
+        }
         if (isRedirect()) pausePlayback();
     }
 
