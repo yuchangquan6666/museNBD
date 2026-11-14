@@ -62,6 +62,7 @@ leanback = { group = "androidx.leanback", name = "leanback", version.ref = "lean
 lifecycle-service = { group = "androidx.lifecycle", name = "lifecycle-service", version.ref = "lifecycleService" }
 media = { group = "androidx.media", name = "media", version.ref = "media" }
 media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
+media3-container = { group = "androidx.media3", name = "media3-container", version.ref = "media3" }
 media3-datasource = { group = "androidx.media3", name = "media3-datasource", version.ref = "media3" }
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 media3-decoder = { group = "androidx.media3", name = "media3-decoder", version.ref = "media3" }

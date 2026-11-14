@@ -106,17 +106,24 @@ dependencies {
     implementation libs.media
     // G4: fork media3 AARs (FongMi/media release-1.11.0-fongmi, HEAD 3c2cbe8)
     // replace the 5 stock modules below — common / exoplayer / ui / extractor /
-    // effect are provided by app/libs/*.aar via the fileTree above, NOT by Maven.
+    // effect: only its 5 custom classes (ColorToneAdjustEffect /
+    // DetailAdjustEffect / VideoAdjustment x3) are provided by the fork AAR
+    // via the fileTree above; the other 238 stock classes are provided by
+    // explicit stock Maven declaration (A8). container is likewise provided
+    // by explicit stock Maven declaration (A8); database still resolves
+    // transitively via datasource (8 defs verified in the A7 dex).
     // Kept on stock Maven 1.11.0: datasource, datasource-okhttp, session,
-    // exoplayer-dash/hls/rtsp, decoder (A7: explicit declaration — see G6).
+    // exoplayer-dash/hls/rtsp, decoder (A7: explicit declaration — see G6),
+    // effect + container (A8: explicit declarations — see G6).
     // G6 (T1): each kept stock declaration excludes the 5 fork-provided
     // modules (common / exoplayer / ui / extractor / effect) from its
     // transitive graph. Without this, the 6 declarations pull stock common /
     // exoplayer / extractor back in (1,741 duplicate classes measured
     // locally — see BUILD_G6.md §3) and checkMobileDebugDuplicateClasses
     // fails. The exclusion set is deliberately NOT a blanket
-    // 'androidx.media3' group exclude: container / database have NO fork
-    // replacement and must keep resolving from stock Maven.
+    // 'androidx.media3' group exclude: container never resolved from stock
+    // Maven (A8: now declared explicitly — see below); database still
+    // resolves transitively via datasource (no fork replacement, in dex).
     // A7 correction: decoder was previously assumed to keep resolving from
     // stock Maven via the media3-exoplayer transitive path, but that path
     // never existed — decoder's only route into the graph was via
@@ -124,6 +131,13 @@ dependencies {
     // declarations, so decoder never resolved. It is now declared explicitly
     // below with the same 5 excludes (its only compile dependency is
     // media3-common, supplied by the fork AAR).
+    // A8 correction: effect has NO transitive route into the graph at all —
+    // no kept declaration depends on it (not even media3-exoplayer, which
+    // loads it via Class.forName), so the effect exclude above did NOT cut
+    // it off; the fork effect AAR was simply mistaken for a complete
+    // provider while carrying only 5 custom classes. container's only
+    // route was via media3-extractor, cut by the extractor exclude above
+    // (same shape as the A7 decoder gap); both are now declared explicitly.
     // NOT added: media3-decoder-ffmpeg (1.11.0 is not published on
     // Maven, 404 — provided by lib-decoder-ffmpeg-release.aar in app/libs/).
     implementation(libs.media3.exoplayer.dash) {
@@ -171,6 +185,31 @@ dependencies {
     // A7: media3-decoder was never in the graph (see G6 above) — without it
     // MediaCodecRenderer fails with NoClassDefFoundError for DecoderInputBuffer.
     implementation(libs.media3.decoder) {
+        exclude group: 'androidx.media3', module: 'media3-common'
+        exclude group: 'androidx.media3', module: 'media3-exoplayer'
+        exclude group: 'androidx.media3', module: 'media3-ui'
+        exclude group: 'androidx.media3', module: 'media3-extractor'
+        exclude group: 'androidx.media3', module: 'media3-effect'
+    }
+    // A8: media3-effect was never in the graph (no transitive route at all —
+    // no kept declaration depends on it; the fork effect AAR only carries 5
+    // custom Effect classes, see A8_DESIGN §1.1-1.3) — without the stock
+    // classes ExoPlayerImpl.setVideoEffects fails with ClassNotFoundException
+    // for SingleInputVideoGraph$Factory on every player creation, even for an
+    // empty effects list (ExoPlayerEffect.setPlayer always calls it).
+    implementation(libs.media3.effect) {
+        exclude group: 'androidx.media3', module: 'media3-common'
+        exclude group: 'androidx.media3', module: 'media3-exoplayer'
+        exclude group: 'androidx.media3', module: 'media3-ui'
+        exclude group: 'androidx.media3', module: 'media3-extractor'
+        exclude group: 'androidx.media3', module: 'media3-effect'
+    }
+    // A8: media3-container was never in the graph either — its only route was
+    // via media3-extractor, cut by the extractor exclude in all 6 kept
+    // declarations (same shape as the A7 decoder gap). 29 container types are
+    // referenced from the fork extractor (Mp4Extractor etc.) with 0 defs in
+    // the A7 dex; the first MP4 demux after the effect fix would fail here.
+    implementation(libs.media3.container) {
         exclude group: 'androidx.media3', module: 'media3-common'
         exclude group: 'androidx.media3', module: 'media3-exoplayer'
         exclude group: 'androidx.media3', module: 'media3-ui'
