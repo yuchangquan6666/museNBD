@@ -154,7 +154,7 @@ public class ExoMediaSourceFactory implements MediaSource.Factory {
         if (libassPlaybackSession.isAvailable()) {
             LibassPlaybackSession.MediaComponents components = libassPlaybackSession.createMediaComponents(mediaItem, extractorsFactory, transcript);
             extractorsFactory = components.extractorsFactory;
-            subtitleParserFactory = components.subtitleParserFactory;
+            subtitleParserFactory = components.subtitleParserFactory != null ? components.subtitleParserFactory : new SubtitleTranscriptParserFactory(transcript);
         } else subtitleParserFactory = new SubtitleTranscriptParserFactory(transcript);
         DataSource.Factory dataSourceFactory = createDataSourceFactory(ExoUtil.extractHeaders(mediaItem), ExoUtil.extractAuth(mediaItem));
         MediaSource.Factory factory = new DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory).setSubtitleParserFactory(subtitleParserFactory);
