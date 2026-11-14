@@ -13,7 +13,7 @@ public class ExoErrorMessageProvider {
         return switch (e.errorCode) {
             case PlaybackException.ERROR_CODE_TIMEOUT -> "Timeout";
             case PlaybackException.ERROR_CODE_UNSPECIFIED -> "Unspecified";
-            case PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> "Failed Runtime Check";
+            case PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> "Failed Runtime Check: " + causeChain(e);
             case PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "IO Unspecified";
             case PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> httpError(e);
             case PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE -> "Invalid HTTP Content Type";
@@ -42,6 +42,23 @@ public class ExoErrorMessageProvider {
             case PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED -> "DRM License Acquisition Failed";
             default -> e.getErrorCodeName();
         };
+    }
+
+    // A10 诊断：把 Failed Runtime Check 的底层 cause 链拼进显示文案（类名 + message），
+    // 截图即可看到真正的异常；只改文案，不改播放逻辑。
+    private static String causeChain(PlaybackException e) {
+        StringBuilder chain = new StringBuilder();
+        for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+            if (chain.length() > 0) chain.append(" <- ");
+            chain.append(cause.getClass().getSimpleName());
+            String message = cause.getMessage();
+            if (message != null && !message.isEmpty()) {
+                String text = message.replaceAll("\\s+", " ").trim();
+                chain.append(": ").append(text, 0, Math.min(text.length(), 200));
+            }
+            if (chain.length() >= 600) break;
+        }
+        return chain.length() == 0 ? "no cause" : chain.toString();
     }
 
     private String httpError(PlaybackException e) {

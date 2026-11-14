@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.player.exo;
 
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.util.Util;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.audio.AudioSink;
@@ -15,6 +16,13 @@ final class ExoPlaybackLog implements AnalyticsListener {
     private final Map<String, Integer> audioDecoders = new LinkedHashMap<>();
     private final Map<String, Integer> videoDecoders = new LinkedHashMap<>();
     private final Map<AudioOutput, Integer> audioOutputs = new LinkedHashMap<>();
+    // A10 诊断：记录最近一次播放错误，snapshot() 时写进诊断 JSON；只记不改播放逻辑。
+    private PlaybackException lastError;
+
+    @Override
+    public void onPlayerError(EventTime eventTime, PlaybackException error) {
+        lastError = error;
+    }
 
     @Override
     public void onAudioDecoderInitialized(EventTime eventTime, String decoderName, long initializedTimestampMs, long initializationDurationMs) {
@@ -51,6 +59,7 @@ final class ExoPlaybackLog implements AnalyticsListener {
         body.add("audioDecoders", decoders(audioDecoders));
         body.add("videoDecoders", decoders(videoDecoders));
         body.add("audioOutputs", audioOutputs());
+        if (lastError != null) body.add("lastError", describeError(lastError));
         return body;
     }
 
@@ -58,6 +67,23 @@ final class ExoPlaybackLog implements AnalyticsListener {
         audioDecoders.clear();
         videoDecoders.clear();
         audioOutputs.clear();
+        lastError = null;
+    }
+
+    private static JsonObject describeError(PlaybackException error) {
+        JsonObject body = new JsonObject();
+        body.addProperty("errorCode", error.errorCode);
+        body.addProperty("errorCodeName", error.getErrorCodeName());
+        JsonArray causes = new JsonArray();
+        for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("class", cause.getClass().getName());
+            if (cause.getMessage() != null) entry.addProperty("message", cause.getMessage());
+            causes.add(entry);
+            if (causes.size() >= 10) break;
+        }
+        body.add("causes", causes);
+        return body;
     }
 
     private static JsonArray decoders(Map<String, Integer> entries) {
