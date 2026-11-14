@@ -108,16 +108,23 @@ dependencies {
     // replace the 5 stock modules below — common / exoplayer / ui / extractor /
     // effect are provided by app/libs/*.aar via the fileTree above, NOT by Maven.
     // Kept on stock Maven 1.11.0: datasource, datasource-okhttp, session,
-    // exoplayer-dash/hls/rtsp.
+    // exoplayer-dash/hls/rtsp, decoder (A7: explicit declaration — see G6).
     // G6 (T1): each kept stock declaration excludes the 5 fork-provided
     // modules (common / exoplayer / ui / extractor / effect) from its
     // transitive graph. Without this, the 6 declarations pull stock common /
     // exoplayer / extractor back in (1,741 duplicate classes measured
     // locally — see BUILD_G6.md §3) and checkMobileDebugDuplicateClasses
     // fails. The exclusion set is deliberately NOT a blanket
-    // 'androidx.media3' group exclude: container / datasource / decoder /
-    // database have NO fork replacement and must keep resolving from stock
-    // Maven. NOT added: media3-decoder-ffmpeg (1.11.0 is not published on
+    // 'androidx.media3' group exclude: container / database have NO fork
+    // replacement and must keep resolving from stock Maven.
+    // A7 correction: decoder was previously assumed to keep resolving from
+    // stock Maven via the media3-exoplayer transitive path, but that path
+    // never existed — decoder's only route into the graph was via
+    // media3-exoplayer, and the exoplayer exclude above cuts it in all 6
+    // declarations, so decoder never resolved. It is now declared explicitly
+    // below with the same 5 excludes (its only compile dependency is
+    // media3-common, supplied by the fork AAR).
+    // NOT added: media3-decoder-ffmpeg (1.11.0 is not published on
     // Maven, 404 — provided by lib-decoder-ffmpeg-release.aar in app/libs/).
     implementation(libs.media3.exoplayer.dash) {
         exclude group: 'androidx.media3', module: 'media3-common'
@@ -155,6 +162,15 @@ dependencies {
         exclude group: 'androidx.media3', module: 'media3-effect'
     }
     implementation(libs.media3.session) {
+        exclude group: 'androidx.media3', module: 'media3-common'
+        exclude group: 'androidx.media3', module: 'media3-exoplayer'
+        exclude group: 'androidx.media3', module: 'media3-ui'
+        exclude group: 'androidx.media3', module: 'media3-extractor'
+        exclude group: 'androidx.media3', module: 'media3-effect'
+    }
+    // A7: media3-decoder was never in the graph (see G6 above) — without it
+    // MediaCodecRenderer fails with NoClassDefFoundError for DecoderInputBuffer.
+    implementation(libs.media3.decoder) {
         exclude group: 'androidx.media3', module: 'media3-common'
         exclude group: 'androidx.media3', module: 'media3-exoplayer'
         exclude group: 'androidx.media3', module: 'media3-ui'

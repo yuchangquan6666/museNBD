@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.mpv;
 
 import android.content.pm.PackageManager;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
@@ -140,7 +141,9 @@ public final class MpvUtil {
         File defaultFontsDirectory = ExternalFont.getDirectory();
         AndroidFontConfig.prepare();
         MpvPlayerConfig.Builder builder = new MpvPlayerConfig.Builder().setDataSourceFactory(createDataSourceFactory()).setDefaultFontDirectories(defaultFontsDirectory, defaultFontsDirectory).addConfigDirectory(Path.mpv()).addAndroidDefaults(buildAndroidOptions(cacheDir));
-        builder.addPreInitStringOption("http-proxy", "http://127.0.0.1:" + Proxy.getPort() + "/proxy?");
+        int proxyPort = Proxy.getPort();
+        if (proxyPort > 0) builder.addPreInitStringOption("http-proxy", "http://127.0.0.1:" + proxyPort + "/proxy?");
+        else Log.w("TV-Playback", "event=httpProxySkipped port=" + proxyPort);
         builder.addTlsCaFileFromAsset(App.get(), ASSET_CA_FILE, Path.files(ASSET_CA_FILE)).addAndroidSubtitleOptions(App.get(), buildSubtitleOptions(font));
         if (PreloadSetting.isEnabled()) builder.addDiskCacheOptions(cacheDir, PreloadSetting.getTimeSeconds());
         addMotionOptions(builder);
