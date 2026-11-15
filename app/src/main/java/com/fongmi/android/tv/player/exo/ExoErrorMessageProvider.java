@@ -12,7 +12,7 @@ public class ExoErrorMessageProvider {
     public String get(PlaybackException e) {
         return switch (e.errorCode) {
             case PlaybackException.ERROR_CODE_TIMEOUT -> "Timeout";
-            case PlaybackException.ERROR_CODE_UNSPECIFIED -> "Unspecified";
+            case PlaybackException.ERROR_CODE_UNSPECIFIED -> "Unspecified: " + causeChain(e);
             case PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> "Failed Runtime Check: " + causeChain(e);
             case PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "IO Unspecified";
             case PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> httpError(e);
@@ -40,12 +40,14 @@ public class ExoErrorMessageProvider {
             case PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED -> "DRM Provisioning Failed";
             case PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION -> "DRM Disallowed Operation";
             case PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED -> "DRM License Acquisition Failed";
-            default -> e.getErrorCodeName();
+            default -> e.getErrorCodeName() + ": " + causeChain(e);
         };
     }
 
     // A10 诊断：把 Failed Runtime Check 的底层 cause 链拼进显示文案（类名 + message），
     // 截图即可看到真正的异常；只改文案，不改播放逻辑。
+    // A14：UNSPECIFIED 与 default 两支同样拼 causeChain（A12 验单三条标准片全报
+    // ERROR_CODE_UNSPECIFIED，只返字面量 "Unspecified" 拿不到底层错）。
     private static String causeChain(PlaybackException e) {
         StringBuilder chain = new StringBuilder();
         for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
