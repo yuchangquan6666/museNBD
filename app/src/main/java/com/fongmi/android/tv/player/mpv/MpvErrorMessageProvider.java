@@ -14,8 +14,22 @@ public class MpvErrorMessageProvider {
             case PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "MPV Decoder Init Failed";
             case PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED -> "MPV Decoder Query Failed";
             case PlaybackException.ERROR_CODE_DECODING_FAILED -> "MPV Decoding Failed";
-            default -> "MPV Playback Error";
+            default -> defaultError(e);
         };
+    }
+
+    // Two-error fix #2: default 分支原来只返回 "MPV Playback Error"，丢掉了
+    // errorCode 与原始 message，截图里永远无详情、无法定位。二选一的结论：走
+    // provider 这一条，不走 PlayerManager.onError 记日志那条——get() 拿到的是
+    // 完整的 PlaybackException（errorCode＋message 都在），直接在这里带码；
+    // 文案本身就是用户看到的报错，带码才有诊断价值。已处理的码分支一字不动。
+    // "No media item"（#5 prepareCurrentItem，错码 1000）给专属第二行，不让
+    // 它淹没在通用 default 文案里；其它 default 码一律带码＋原始 message。
+    private String defaultError(PlaybackException e) {
+        if ("No media item".equals(e.getMessage())) return "MPV Playback Error\nNo media item (code=" + e.errorCode + ")";
+        String message = e.getMessage();
+        if (message == null || message.isEmpty()) return "MPV Playback Error (code=" + e.errorCode + ")";
+        return "MPV Playback Error (code=" + e.errorCode + "): " + truncate(message);
     }
 
     // A5: 1004 分支追加诊断第二行。首行保留原样 "MPV Runtime Error"。
