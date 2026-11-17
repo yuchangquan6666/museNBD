@@ -98,6 +98,9 @@ public final class MpvUtil {
     }
 
     public static MpvPlayer buildPlayer(Player.Listener listener) {
+        // Two-error fix #8：建引擎前先校验用户 mpv.conf 里的 option 名，白名单
+        // 之外的逐个记进 logcat（原样透传、未拦截——见 MpvOptionWhitelist）。
+        MpvOptionWhitelist.checkUserConfig(MpvConfigFile.read());
         MpvDecoderMode mode = MpvDecoderMode.fromCommonDecoderMode(DecodeSetting.getDecoderMode(PlayerSetting.ENGINE_MPV, C.TRACK_TYPE_VIDEO));
         MpvPlayer player = new MpvPlayer.Builder(App.get()).setVideoDecoderMode(mode).setConfig(buildConfig()).build();
         player.setSubtitleContentLoader(new SubtitleFileContent());
@@ -142,7 +145,11 @@ public final class MpvUtil {
         builder.addTlsCaFileFromAsset(App.get(), ASSET_CA_FILE, Path.files(ASSET_CA_FILE)).addAndroidSubtitleOptions(App.get(), buildSubtitleOptions(font));
         if (PreloadSetting.isEnabled()) builder.addDiskCacheOptions(cacheDir, PreloadSetting.getTimeSeconds());
         addMotionOptions(builder);
-        return builder.build();
+        MpvPlayerConfig config = builder.build();
+        // Two-error fix #8：覆盖断言——built config 里的全部 option 名必须在
+        // 白名单内（见 MpvOptionWhitelist.checkBuiltConfig），有漏网只记日志。
+        MpvOptionWhitelist.checkBuiltConfig(config);
+        return config;
     }
 
     static void addMotionOptions(MpvPlayerConfig.Builder builder) {
