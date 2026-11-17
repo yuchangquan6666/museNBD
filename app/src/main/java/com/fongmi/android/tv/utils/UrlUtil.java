@@ -1,15 +1,10 @@
 package com.fongmi.android.tv.utils;
 
-import android.content.ContentResolver;
 import android.net.Uri;
-import android.text.TextUtils;
 
 import com.fongmi.android.tv.server.Server;
-import com.github.catvod.utils.Path;
 import com.github.catvod.utils.UriUtil;
 import com.google.common.net.HttpHeaders;
-
-import java.io.File;
 
 public class UrlUtil {
 
@@ -23,11 +18,15 @@ public class UrlUtil {
         return isWebView(url) ? url.substring(WEBVIEW_PREFIX.length()) : "";
     }
 
+    // Two-error fix #6: 直接返回原 file:// 绝对路径，删掉相对化改写。旧写法
+    // 把 app 根目录下的绝对路径改成 "file://" + 相对路径，DefaultDataSource
+    // 会把 authority 段当主机名、按相对路径开，FileDataSource 必 ENOENT——
+    // 正是 23:19 FILE_NOT_FOUND 的裸名形态。全树唯一调用方是
+    // ExternalPlayback.startFile（直播 .m3u 经 FileChooser.getFileUri 取到
+    // 的 file:// Uri），它要的就是一个能直接播的绝对 URL，无任何调用方依赖
+    // 相对化行为（grep toLocalUrl 全树仅定义＋这一处）。
     public static String toLocalUrl(Uri uri) {
-        String path = uri.getPath();
-        String root = Path.rootPath();
-        if (!ContentResolver.SCHEME_FILE.equalsIgnoreCase(uri.getScheme()) || TextUtils.isEmpty(path) || !path.startsWith(root + File.separator)) return uri.toString();
-        return "file://" + path.substring(root.length() + 1);
+        return uri.toString();
     }
 
     public static String convert(String url) {
