@@ -338,6 +338,15 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
         PlayerSetting.putDebug(getPlayerView().isDebugViewVisible());
     }
 
+    // 调试浮层开关钩子：mobile 版 VideoActivity 实现；leanback 版与 LiveActivity 无浮层，
+    // 默认空实现。配套 hasDebugOverlay() 供 PlayerEngineDialog 决定是否显示浮层开关入口。
+    public void toggleDebugOverlay() {
+    }
+
+    public boolean hasDebugOverlay() {
+        return false;
+    }
+
     public void onChoose() {
         if (!hasPlaybackSource()) return;
         PlayerManager player = player();

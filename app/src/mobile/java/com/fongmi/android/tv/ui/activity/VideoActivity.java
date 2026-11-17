@@ -76,6 +76,8 @@ import com.fongmi.android.tv.playback.vod.VodPlayRequest;
 import com.fongmi.android.tv.playback.vod.VodPlaybackController;
 import com.fongmi.android.tv.playback.vod.VodPlaybackHost;
 import com.fongmi.android.tv.playback.vod.VodPlaybackMedia;
+import com.fongmi.android.tv.player.PlayerDebugSnapshot;
+import com.fongmi.android.tv.player.PlayerManager;
 import com.fongmi.android.tv.player.media.MediaItemFactory;
 import com.fongmi.android.tv.player.media.PlaySpec;
 import com.fongmi.android.tv.service.PlaybackService;
@@ -87,6 +89,7 @@ import com.fongmi.android.tv.ui.adapter.QualityAdapter;
 import com.fongmi.android.tv.ui.adapter.QuickAdapter;
 import com.fongmi.android.tv.ui.base.ViewType;
 import com.fongmi.android.tv.ui.custom.PinchScaleFeedback;
+import com.fongmi.android.tv.ui.custom.PlayerDebugOverlay;
 import com.fongmi.android.tv.ui.custom.TouchInput;
 import com.fongmi.android.tv.ui.custom.TapSeekFeedback;
 import com.fongmi.android.tv.ui.custom.CustomMovement;
@@ -139,6 +142,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     private TapSeekFeedback mSeekFeedback;
     private Clock mClock;
     private PiP mPiP;
+    private PlayerDebugOverlay mDebugOverlay;
     private Runnable mR1;
     private Runnable mR2;
     private Runnable mR3;
@@ -1143,6 +1147,47 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
         hideControl();
     }
 
+    // 调试浮层开关（PlayerEngineDialog 内 debug 入口旁的浮层入口调用；默认关，键 player_debug_overlay）。
+    @Override
+    public boolean hasDebugOverlay() {
+        return true;
+    }
+
+    @Override
+    public void toggleDebugOverlay() {
+        PlayerSetting.putDebugOverlay(!PlayerSetting.isDebugOverlay());
+        applyDebugOverlay();
+    }
+
+    // 按开关恢复／应用浮层：开则建 View 挂进 mBinding.video 作第五层并显示，关则隐藏并注销 mpv 日志观察者。
+    private void applyDebugOverlay() {
+        if (!PlayerSetting.isDebugOverlay()) {
+            if (mDebugOverlay != null) mDebugOverlay.setMpvLogging(false);
+            if (mDebugOverlay != null) mDebugOverlay.setVisibility(View.GONE);
+            return;
+        }
+        if (mDebugOverlay == null) {
+            mDebugOverlay = new PlayerDebugOverlay(this);
+            mBinding.video.addView(mDebugOverlay);
+            mDebugOverlay.addEventRow("调试浮层已开启");
+        }
+        mDebugOverlay.setVisibility(View.VISIBLE);
+        refreshDebugOverlay();
+    }
+
+    // 1 秒轮询刷新（Clock 驱动）：只显示，任何取数异常不得影响播放界面。
+    private void refreshDebugOverlay() {
+        if (mDebugOverlay == null || mDebugOverlay.getVisibility() != View.VISIBLE) return;
+        if (service() == null || isFinishing() || isDestroyed()) return;
+        try {
+            PlayerManager manager = player();
+            if (manager == null) return;
+            mDebugOverlay.setMpvLogging(manager.getEngine() == PlayerSetting.ENGINE_MPV);
+            mDebugOverlay.refresh(PlayerDebugSnapshot.capture(manager));
+        } catch (Exception ignored) {
+        }
+    }
+
     private void onDecoder() {
         DecoderSettingDialog.create().show(this);
         hideControl();
@@ -1560,6 +1605,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
 
     @Override
     public void onTimeChanged(long time) {
+        refreshDebugOverlay();
         if (!canTrackPlaybackProgress()) return;
         long position = getPlayerPosition();
         long duration = getPlayerDuration();
@@ -1885,6 +1931,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     protected void onStart() {
         super.onStart();
         mClock.stop().start();
+        applyDebugOverlay();
         setAudioOnly(false);
         setStop(false);
     }
@@ -1919,6 +1966,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     @Override
     protected void onDestroy() {
         mClock.release();
+        if (mDebugOverlay != null) mDebugOverlay.release();
         saveHistory(true);
         Timer.get().reset();
         DanmakuApi.cancel();

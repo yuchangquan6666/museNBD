@@ -177,6 +177,38 @@ public class PlayerManager implements ParseCallback {
         return engine == null ? null : engine.getPlaybackLog();
     }
 
+    // 调试浮层供数口子：MPV 属性透传。守 MpvPlayerEngine.java:231-232 分层意图——
+    // 不把 MpvPlayer 类型泄漏出来，只透传取值（先例：recordDiagnostic 内部 instanceof 再调诊断）。
+    // 非 MPV 引擎时一律返回 null（浮层显示“—”）。
+    @Nullable
+    public String getMpvPropertyString(String property) {
+        return engine instanceof MpvPlayerEngine mpv ? mpv.getPropertyString(property) : null;
+    }
+
+    @Nullable
+    public Integer getMpvPropertyInt(String property) {
+        return engine instanceof MpvPlayerEngine mpv ? mpv.getPropertyInt(property) : null;
+    }
+
+    @Nullable
+    public Double getMpvPropertyDouble(String property) {
+        return engine instanceof MpvPlayerEngine mpv ? mpv.getPropertyDouble(property) : null;
+    }
+
+    @Nullable
+    public Boolean getMpvPropertyBoolean(String property) {
+        return engine instanceof MpvPlayerEngine mpv ? mpv.getPropertyBoolean(property) : null;
+    }
+
+    // 调试浮层供数口子：缓冲透传（Player 接口方法，之前无 PlayerManager 包装）。
+    public long getBufferedPosition() {
+        return player == null ? C.TIME_UNSET : player.getBufferedPosition();
+    }
+
+    public long getTotalBufferedDuration() {
+        return player == null ? C.TIME_UNSET : player.getTotalBufferedDuration();
+    }
+
     private void beginPlaybackAttempt(boolean newMedia) {
         if (newMedia || playbackId == null) resetPlaybackAttempt();
         playbackAttempt++;
