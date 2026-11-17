@@ -120,30 +120,26 @@ jobs:
           ./gradlew assembleMobileDebug --stacktrace --console=plain 2>&1 | tee build-host-g8a.log
 
       - name: Diagnose merged public.xml (TEMP, merge-crash gate debug)
-        # 临时诊断 v2（run 44165997913：intermediates 下根本没有 public.xml，
-        # merged public.xml 与 R.txt 路径均 NOT FOUND）。本步只打印、不失败；
-        # 定因后删除本步。
+        # 临时诊断 v3（run 44167410178：merged_res 里零个 <public 元素，
+        # public.xml 在合并阶段被 AGP 丢弃。已把文件改名 muse_stable_ids.xml
+        # 再试一次；本步只打印、不失败；定因后删除本步。
         run: |
-          echo "--- intermediates top level ---"
-          ls app/build/intermediates/ || true
-          echo "--- find R.txt anywhere under app/build ---"
-          find app/build -name "R.txt" 2>/dev/null || true
-          echo "--- any file with <public elements under merged_res ---"
+          echo "--- any <public elements under merged_res (rename test) ---"
           grep -rl "<public" app/build/intermediates/merged_res/ 2>/dev/null || echo "(no <public in merged_res)"
-          echo "--- merged_res tree (depth 2) ---"
-          find app/build/intermediates/merged_res -maxdepth 2 2>/dev/null | head -30 || true
-          echo "--- any *public* file under intermediates ---"
-          find app/build/intermediates -iname "*public*" 2>/dev/null || true
-          echo "--- R.txt exo lines (first R.txt found) ---"
-          R=$(find app/build -name "R.txt" 2>/dev/null | head -1); echo "R=$R"; grep -E "exo_artwork|exo_ad_overlay" "$R" 2>/dev/null || echo "(no R match)"
+          echo "--- count pinned exo entries in merged values ---"
+          grep -rh "exo_artwork" app/build/intermediates/merged_res/ 2>/dev/null | head -3 || echo "(exo_artwork not in merged_res)"
+          echo "--- R.txt exo lines (runtime symbol list) ---"
+          R="app/build/intermediates/runtime_symbol_list/mobileDebug/processMobileDebugResources/R.txt"; echo "R=$R"; grep -E "exo_artwork|exo_ad_overlay" "$R" 2>/dev/null || echo "(no R match)"
 
       - name: Assert pinned exo resource IDs (merge-crash gate)
         # NBD 合包崩溃根治门禁（INVEST_MERGE_CRASH.md §2.9／§3.1）：
         # fork-ui AAR 的 PlayerView 等 14 个类把 exo_* 资源 ID 以 ldc_w
         # 字面量写死；2026-11-18 合包新增 @+id/debugOverlay 使 876 个 id +1，
         # VideoActivity 一点播就崩（ClassCastException，PlayerView.<init>:576）。
-        # app/src/main/res/values/public.xml 把 64 个写死值钉死；本步断言
+        # app/src/main/res/values/muse_stable_ids.xml 把 64 个写死值钉死；本步断言
         # 成品 host APK 资源表里 64 值全对，任一不对即 job 失败、产物不上传。
+        # （原名 public.xml；run 44167410178 证实 AGP 合并阶段会丢弃
+        # values/public.xml，故改名 muse_stable_ids.xml 再试。）
         # 断言逻辑与 public.xml 的 64 行一一对应；负对照：旧合包
         # MuseNBD_TwoErrOverlay_host.apk（md5 24bb8386…）跑同一逻辑必 FAIL
         # （54 个 id 值 +1，exo_artwork=0x7f0a014b）。
