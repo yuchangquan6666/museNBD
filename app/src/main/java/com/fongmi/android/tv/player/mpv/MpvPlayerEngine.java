@@ -258,6 +258,13 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     public boolean setMediaItem(PlaySpec spec, long startPositionMs) {
         effect.applyVideoEffect();
         effect.clearAudioEffect();
+        // Two-error fix #5: 切源先清掉旧 playlist（playlist.set(empty)，
+        // currentIndex 回 INDEX_UNSET），再 set 新 item，消灭 prepareCurrentItem
+        // 撞上“旧 current 残留”的窗口。clear 本身也会停掉当前 mpv 文件，但
+        // setMediaItem 随后同样会停——正常播放语义不变。空 playlist 时 clear
+        // 是 no-op（SimpleBasePlayer.removeMediaItems 在 playlistSize==0 时
+        // 直接返回），命令不可用时也跳过；首播 idle 态同样安全。
+        if (player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) player.clearMediaItems();
         player.setDiscDataSourceFactory(ExoMediaSourceFactory.createDataSourceFactory(spec.getHeaders(), spec.getAuth()));
         MediaItem item = MediaItemFactory.from(spec);
         String url = item.localConfiguration.uri.toString();
