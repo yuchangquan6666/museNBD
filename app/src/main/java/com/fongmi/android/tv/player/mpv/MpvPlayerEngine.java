@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.player.mpv;
 
+import android.util.Log;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -28,6 +29,7 @@ import com.fongmi.android.tv.player.exo.ExoMediaSourceFactory;
 import com.fongmi.android.tv.player.media.ConcatenatingUrl;
 import com.fongmi.android.tv.player.media.MediaItemFactory;
 import com.fongmi.android.tv.player.media.PlaySpec;
+import com.fongmi.android.tv.player.subtitle.SubtitleFileContent;
 import com.fongmi.android.tv.server.LogSession;
 import com.fongmi.android.tv.setting.SubtitleSetting;
 
@@ -38,6 +40,7 @@ import java.util.List;
 
 public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
 
+    private static final String TAG = MpvPlayerEngine.class.getSimpleName();
     private final MpvErrorMessageProvider provider;
     private final MpvPlayerEffect effect;
     private final MpvScriptSession scripts;
@@ -205,6 +208,12 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     @Override
     public boolean addSubtitle(Sub sub) {
         if (sub == null || sub.isEmpty() || player.getCurrentMediaItem() == null) return false;
+        // Two-error fix #7：字幕 URL 进播放器前做与 #3 同口径的 scheme 校验，
+        // schemeless 的字幕直接跳过（记日志、不加、不报错、不中断播放）。
+        if (!SubtitleFileContent.isSupportedScheme(sub.getUrl())) {
+            Log.w(TAG, "Two-error #7 skipping subtitle with unsupported scheme: " + sub.getUrl());
+            return false;
+        }
         if (player.getPlaybackState() == Player.STATE_IDLE || player.getPlaybackState() == Player.STATE_ENDED) return false;
         return player.addSubtitle(MediaItemFactory.buildSubConfig(sub));
     }
