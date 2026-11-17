@@ -1156,7 +1156,11 @@ public class PlayerManager implements ParseCallback {
     }
 
     private void startMediaItem(long timeout, long startPositionMs, boolean newMedia, boolean prepare) {
-        if (isInvalidPlayUrl(spec)) {
+        // Two-error fix #3 (D1): 只在 prepare==true 时执行 URL 拦截。browse()
+        // staging（prepare==false，唯一调用方）传的是需解析的原始 schemeless
+        // URL，拦截会把它提前打死、解析永不执行；解析成功后 onParseSuccess →
+        // setMediaItem(prepare=true) 仍以终态 URL 复核，覆盖不丢。
+        if (prepare && isInvalidPlayUrl(spec)) {
             callback.onError(ResUtil.getString(R.string.error_play_invalid_url));
             return;
         }
