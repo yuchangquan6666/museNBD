@@ -12,8 +12,8 @@ public class ExoErrorMessageProvider {
     public String get(PlaybackException e) {
         return switch (e.errorCode) {
             case PlaybackException.ERROR_CODE_TIMEOUT -> "Timeout";
-            case PlaybackException.ERROR_CODE_UNSPECIFIED -> "Unspecified: " + causeChain(e);
-            case PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> "Failed Runtime Check: " + causeChain(e);
+            case PlaybackException.ERROR_CODE_UNSPECIFIED -> "Unspecified: " + causeChain(e) + "\n" + stackFrames(e);
+            case PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> "Failed Runtime Check: " + causeChain(e) + "\n" + stackFrames(e);
             case PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "IO Unspecified";
             case PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> httpError(e);
             case PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE -> "Invalid HTTP Content Type";
@@ -40,7 +40,7 @@ public class ExoErrorMessageProvider {
             case PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED -> "DRM Provisioning Failed";
             case PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION -> "DRM Disallowed Operation";
             case PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED -> "DRM License Acquisition Failed";
-            default -> e.getErrorCodeName() + ": " + causeChain(e);
+            default -> e.getErrorCodeName() + ": " + causeChain(e) + "\n" + stackFrames(e);
         };
     }
 
@@ -61,6 +61,23 @@ public class ExoErrorMessageProvider {
             if (chain.length() >= 600) break;
         }
         return chain.length() == 0 ? "no cause" : chain.toString();
+    }
+
+    // A15 堆栈诊断：取底层 cause（NPE）的堆栈前 5 帧，短格式，每帧一行；无 cause 或无堆栈时返标记，不抛错。
+    private static String stackFrames(PlaybackException e) {
+        Throwable cause = e.getCause();
+        if (cause == null) return "no cause";
+        StackTraceElement[] frames = cause.getStackTrace();
+        if (frames == null || frames.length == 0) return "no stack";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(frames.length, 5); i++) {
+            if (i > 0) sb.append('\n');
+            String cls = frames[i].getClassName();
+            sb.append(cls.substring(cls.lastIndexOf('.') + 1))  // 短类名
+              .append('.').append(frames[i].getMethodName())
+              .append(':').append(frames[i].getLineNumber());
+        }
+        return sb.toString();
     }
 
     private String httpError(PlaybackException e) {
