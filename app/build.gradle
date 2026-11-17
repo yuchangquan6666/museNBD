@@ -105,7 +105,7 @@ dependencies {
     implementation libs.lifecycle.service
     implementation libs.media
     // G4: fork media3 AARs (FongMi/media release-1.11.0-fongmi, HEAD 3c2cbe8)
-    // replace the 4 stock modules below — common / exoplayer / ui / extractor.
+    // replace the 5 stock modules below — common / exoplayer / ui / extractor / container.
     // effect's 5 custom classes (ColorToneAdjustEffect / DetailAdjustEffect /
     // VideoAdjustment x3) are now provided by app sources
     // (app/src/main/java/androidx/media3/effect/, A8 R1), NOT by a fork AAR:
@@ -113,12 +113,12 @@ dependencies {
     // androidx.media3.effect clashed with stock media3-effect 1.11.0
     // (CI run 43572567412, see A8_DESIGN §7). The other 238 stock effect
     // classes are provided by explicit stock Maven declaration (A8).
-    // container is likewise provided by explicit stock Maven declaration
-    // (A8); database still resolves transitively via datasource
-    // (8 defs verified in the A7 dex).
+    // container is likewise provided by the fork AAR in app/libs/
+    // (NoSuchFieldError fix, INVEST_NOSUCHFIELD.md §4.1); database still
+    // resolves transitively via datasource (8 defs verified in the A7 dex).
     // Kept on stock Maven 1.11.0: datasource, datasource-okhttp, session,
     // exoplayer-dash/hls/rtsp, decoder (A7: explicit declaration — see G6),
-    // effect + container (A8: explicit declarations — see G6).
+    // effect (A8: explicit declaration — see G6).
     // G6 (T1): each kept stock declaration excludes 5 modules
     // (common / exoplayer / ui / extractor / effect) from its
     // transitive graph. Without this, the 6 declarations pull stock common /
@@ -146,8 +146,9 @@ dependencies {
     // media3-effect 1.11.0, CI run 43572567412, see A8_DESIGN §7); its 5
     // custom classes are now app sources (see G4 above). The effect
     // exclude above stays as a defensive item (same 5-exclude set as the
-    // other declarations); the stock effect + container declarations
-    // added in A8 are unchanged.
+    // other declarations); the stock effect declaration
+    // added in A8 is unchanged (the stock container declaration is
+    // deleted below — container is now the fork AAR, see below).
     // NOT added: media3-decoder-ffmpeg (1.11.0 is not published on
     // Maven, 404 — provided by lib-decoder-ffmpeg-release.aar in app/libs/).
     implementation(libs.media3.exoplayer.dash) {
@@ -214,18 +215,15 @@ dependencies {
         exclude group: 'androidx.media3', module: 'media3-extractor'
         exclude group: 'androidx.media3', module: 'media3-effect'
     }
-    // A8: media3-container was never in the graph either — its only route was
-    // via media3-extractor, cut by the extractor exclude in all 6 kept
-    // declarations (same shape as the A7 decoder gap). 29 container types are
-    // referenced from the fork extractor (Mp4Extractor etc.) with 0 defs in
-    // the A7 dex; the first MP4 demux after the effect fix would fail here.
-    implementation(libs.media3.container) {
-        exclude group: 'androidx.media3', module: 'media3-common'
-        exclude group: 'androidx.media3', module: 'media3-exoplayer'
-        exclude group: 'androidx.media3', module: 'media3-ui'
-        exclude group: 'androidx.media3', module: 'media3-extractor'
-        exclude group: 'androidx.media3', module: 'media3-effect'
-    }
+    // NoSuchFieldError fix (INVEST_NOSUCHFIELD.md §4.1): container is now the
+    // fork AAR lib-media3-fork-container-release.aar in app/libs/ (same
+    // FongMi/media HEAD 3c2cbe8 as the other 4 fork AARs; picked up by the
+    // fileTree at the top of dependencies). The stock Maven declaration is
+    // deleted on purpose: the fork extractor reads fork-only
+    // NalUnitUtil$PpsData.numRefIdxL0DefaultActiveMinus1, which stock
+    // container 1.11.0 lacks — every H.264 I-slice crashed with
+    // NoSuchFieldError. Keeping both would also duplicate the container
+    // classes (checkMobileDebugDuplicateClasses).
     implementation libs.palette
     implementation libs.recyclerview
     implementation libs.room.runtime
