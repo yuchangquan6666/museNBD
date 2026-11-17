@@ -6,11 +6,10 @@
 # - 不做 release 签名决定：CI 内临时生成一次性 debug keystore，仅满足
 #   app/build.gradle 配置期读取 local.properties 的要求；该 keystore 与
 #   local.properties 均不入仓库、不作任何发布签名。
-# - 已知缺口（见 P0 调查）：app/libs 缺 lib-mpvplayer-release.aar 与
-#   lib-decoder-ffmpeg-release.aar（上游 git-ignored 外部输入，无公开
-#   下载源）。verify*MobileDebugMpvNative 会在 mergeNativeLibs 前校验
-#   这两个 AAR 的真实 ELF 内容，缺失即失败——属产品输入缺口，不是
-#   工作流 mechanics 问题；本工作流不伪造 AAR 凑构建，失败即如实报。
+# - AAR 输入：app/libs 的 lib-mpvplayer-release.aar 与
+#   lib-decoder-ffmpeg-release.aar 均已入仓；其中 MPV AAR 走 Git LFS，
+#   Checkout 必须 with: lfs: true，否则检出的是指针文本、构建报
+#   zip END header not found（旧注“缺 AAR”已过时，2026-11-18 订正）。
 name: Build base (mobile debug)
 
 on:
@@ -27,6 +26,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # lib-mpvplayer-release.aar 走 Git LFS：不加 lfs: true 检出的是 130 字节
+          # 指针文件，Gradle 读它当 zip 即报 zip END header not found
+          #（同 build-mpv-runtime.yml 写法；A16 修法 run 44157293801 即卡于此）。
+          lfs: true
 
       - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
