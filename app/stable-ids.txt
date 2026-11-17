@@ -1,0 +1,74 @@
+# NBD 合包崩溃根治：fork-ui AAR 的 PlayerView 等 14 个类把 exo_* 资源 ID
+# 以 ldc_w 字面量写死（值＝2026-11-17 前的应用表）。2026-11-18 合包因新增
+# @+id/debugOverlay 使 876 个 id +1，VideoActivity 一点播就崩
+# （ClassCastException，PlayerView.<init>:576）。
+# 本文件经 aapt2 --stable-ids 在链接时把 64 个写死值钉死；此后任何新增
+# @+id 都不得顶走它们。清单来源：INVEST_MERGE_CRASH.md §2.9。
+# 注意：不要用 values/public.xml（或任何 values/*.xml 里的 <public>）——
+# AGP 9.4 的资源合并会剥掉 <public> 元素（CI run 44167410178/44168709920
+# 两度证实：merged_res 里零个 <public>，改名 muse_stable_ids.xml 也一样）。
+# 格式：aapt2 --emit-ids 的输出格式，package:type/name = 0x........
+com.fongmi.android.tv:id/exo_ad_overlay = 0x7f0a0149
+com.fongmi.android.tv:id/exo_artwork = 0x7f0a014a
+com.fongmi.android.tv:id/exo_audio_track = 0x7f0a014b
+com.fongmi.android.tv:id/exo_basic_controls = 0x7f0a014c
+com.fongmi.android.tv:id/exo_bottom_bar = 0x7f0a014d
+com.fongmi.android.tv:id/exo_buffering = 0x7f0a014e
+com.fongmi.android.tv:id/exo_center_controls = 0x7f0a014f
+com.fongmi.android.tv:id/exo_chapter = 0x7f0a0150
+com.fongmi.android.tv:id/exo_chapter_separator = 0x7f0a0151
+com.fongmi.android.tv:id/exo_check = 0x7f0a0152
+com.fongmi.android.tv:id/exo_content_frame = 0x7f0a0153
+com.fongmi.android.tv:id/exo_controller = 0x7f0a0154
+com.fongmi.android.tv:id/exo_controller_placeholder = 0x7f0a0155
+com.fongmi.android.tv:id/exo_controls_background = 0x7f0a0156
+com.fongmi.android.tv:id/exo_danmaku = 0x7f0a0157
+com.fongmi.android.tv:id/exo_duration = 0x7f0a0158
+com.fongmi.android.tv:id/exo_error_message = 0x7f0a0159
+com.fongmi.android.tv:id/exo_extra_controls = 0x7f0a015a
+com.fongmi.android.tv:id/exo_extra_controls_scroll_view = 0x7f0a015b
+com.fongmi.android.tv:id/exo_ffwd = 0x7f0a015c
+com.fongmi.android.tv:id/exo_ffwd_with_amount = 0x7f0a015d
+com.fongmi.android.tv:id/exo_fullscreen = 0x7f0a015e
+com.fongmi.android.tv:id/exo_icon = 0x7f0a015f
+com.fongmi.android.tv:id/exo_image = 0x7f0a0160
+com.fongmi.android.tv:id/exo_main_text = 0x7f0a0161
+com.fongmi.android.tv:id/exo_media_route_button_placeholder = 0x7f0a0162
+com.fongmi.android.tv:id/exo_minimal_controls = 0x7f0a0163
+com.fongmi.android.tv:id/exo_minimal_fullscreen = 0x7f0a0164
+com.fongmi.android.tv:id/exo_next = 0x7f0a0165
+com.fongmi.android.tv:id/exo_overflow_hide = 0x7f0a0166
+com.fongmi.android.tv:id/exo_overflow_show = 0x7f0a0167
+com.fongmi.android.tv:id/exo_overlay = 0x7f0a0168
+com.fongmi.android.tv:id/exo_pause = 0x7f0a0169
+com.fongmi.android.tv:id/exo_play = 0x7f0a016a
+com.fongmi.android.tv:id/exo_play_pause = 0x7f0a016b
+com.fongmi.android.tv:id/exo_playback_speed = 0x7f0a016c
+com.fongmi.android.tv:id/exo_position = 0x7f0a016d
+com.fongmi.android.tv:id/exo_prev = 0x7f0a016e
+com.fongmi.android.tv:id/exo_progress = 0x7f0a016f
+com.fongmi.android.tv:id/exo_progress_placeholder = 0x7f0a0170
+com.fongmi.android.tv:id/exo_repeat_toggle = 0x7f0a0171
+com.fongmi.android.tv:id/exo_rew = 0x7f0a0172
+com.fongmi.android.tv:id/exo_rew_with_amount = 0x7f0a0173
+com.fongmi.android.tv:id/exo_settings = 0x7f0a0174
+com.fongmi.android.tv:id/exo_shuffle = 0x7f0a0176
+com.fongmi.android.tv:id/exo_shutter = 0x7f0a0177
+com.fongmi.android.tv:id/exo_sub_text = 0x7f0a0178
+com.fongmi.android.tv:id/exo_subtitle = 0x7f0a0179
+com.fongmi.android.tv:id/exo_subtitles = 0x7f0a017a
+com.fongmi.android.tv:id/exo_text = 0x7f0a017b
+com.fongmi.android.tv:id/exo_time = 0x7f0a017c
+com.fongmi.android.tv:id/exo_top_controls = 0x7f0a017d
+com.fongmi.android.tv:id/exo_track_selection_view = 0x7f0a017e
+com.fongmi.android.tv:id/exo_vr = 0x7f0a017f
+com.fongmi.android.tv:layout/exo_chapter_bubble = 0x7f0d0083
+com.fongmi.android.tv:layout/exo_legacy_player_control_view = 0x7f0d0084
+com.fongmi.android.tv:layout/exo_list_divider = 0x7f0d0085
+com.fongmi.android.tv:layout/exo_player_control_view = 0x7f0d0088
+com.fongmi.android.tv:layout/exo_player_seek_view = 0x7f0d0089
+com.fongmi.android.tv:layout/exo_player_view = 0x7f0d008a
+com.fongmi.android.tv:layout/exo_styled_settings_list = 0x7f0d008b
+com.fongmi.android.tv:layout/exo_styled_settings_list_item = 0x7f0d008c
+com.fongmi.android.tv:layout/exo_styled_sub_settings_list_item = 0x7f0d008d
+com.fongmi.android.tv:layout/exo_track_selection_dialog = 0x7f0d008e

@@ -54,6 +54,18 @@ android {
         viewBinding = true
     }
 
+    // NBD 合包崩溃根治（INVEST_MERGE_CRASH.md §2.9/§3.1）：fork-ui AAR 的
+    // PlayerView 等 14 个类把 exo_* 资源 ID 以 ldc_w 字面量写死；2026-11-18
+    // 合包新增 @+id/debugOverlay 使 876 个 id +1，VideoActivity 一点播就崩。
+    // app/stable-ids.txt 在链接时把 64 个写死值钉死（aapt2 --stable-ids）。
+    // 注意：不要改回 values/public.xml 里的 <public>——AGP 9.4 的资源合并
+    // 会剥掉 <public> 元素（CI run 44167410178／44168709920 两度证实，
+    // merged_res 里零个 <public>，改名也一样）。门禁见 build-mpv-runtime.yml
+    // 的 "Assert pinned exo resource IDs" 步。
+    androidResources {
+        additionalParameters '--stable-ids', "${projectDir}/stable-ids.txt"
+    }
+
     signingConfigs {
         release {
             storeFile file(localProps['storeFile'])
