@@ -119,6 +119,111 @@ jobs:
           set -o pipefail
           ./gradlew assembleMobileDebug --stacktrace --console=plain 2>&1 | tee build-host-g8a.log
 
+      - name: Assert pinned exo resource IDs (merge-crash gate)
+        # NBD 合包崩溃根治门禁（INVEST_MERGE_CRASH.md §2.9／§3.1）：
+        # fork-ui AAR 的 PlayerView 等 14 个类把 exo_* 资源 ID 以 ldc_w
+        # 字面量写死；2026-11-18 合包新增 @+id/debugOverlay 使 876 个 id +1，
+        # VideoActivity 一点播就崩（ClassCastException，PlayerView.<init>:576）。
+        # app/src/main/res/values/public.xml 把 64 个写死值钉死；本步断言
+        # 成品 host APK 资源表里 64 值全对，任一不对即 job 失败、产物不上传。
+        # 断言逻辑与 public.xml 的 64 行一一对应；负对照：旧合包
+        # MuseNBD_TwoErrOverlay_host.apk（md5 24bb8386…）跑同一逻辑必 FAIL
+        # （54 个 id 值 +1，exo_artwork=0x7f0a014b）。
+        run: |
+          set -euo pipefail
+          AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          HOST_APK="app/build/outputs/apk/mobile/debug/app-mobile-arm64-v8a-debug.apk"
+          "$AAPT2" dump resources "$HOST_APK" > /tmp/res_dump.txt
+          python3 - <<'EOF'
+          import re, sys
+          expected = {
+              ("id", "exo_ad_overlay"): "0x7f0a0149",
+              ("id", "exo_artwork"): "0x7f0a014a",
+              ("id", "exo_audio_track"): "0x7f0a014b",
+              ("id", "exo_basic_controls"): "0x7f0a014c",
+              ("id", "exo_bottom_bar"): "0x7f0a014d",
+              ("id", "exo_buffering"): "0x7f0a014e",
+              ("id", "exo_center_controls"): "0x7f0a014f",
+              ("id", "exo_chapter"): "0x7f0a0150",
+              ("id", "exo_chapter_separator"): "0x7f0a0151",
+              ("id", "exo_check"): "0x7f0a0152",
+              ("id", "exo_content_frame"): "0x7f0a0153",
+              ("id", "exo_controller"): "0x7f0a0154",
+              ("id", "exo_controller_placeholder"): "0x7f0a0155",
+              ("id", "exo_controls_background"): "0x7f0a0156",
+              ("id", "exo_danmaku"): "0x7f0a0157",
+              ("id", "exo_duration"): "0x7f0a0158",
+              ("id", "exo_error_message"): "0x7f0a0159",
+              ("id", "exo_extra_controls"): "0x7f0a015a",
+              ("id", "exo_extra_controls_scroll_view"): "0x7f0a015b",
+              ("id", "exo_ffwd"): "0x7f0a015c",
+              ("id", "exo_ffwd_with_amount"): "0x7f0a015d",
+              ("id", "exo_fullscreen"): "0x7f0a015e",
+              ("id", "exo_icon"): "0x7f0a015f",
+              ("id", "exo_image"): "0x7f0a0160",
+              ("id", "exo_main_text"): "0x7f0a0161",
+              ("id", "exo_media_route_button_placeholder"): "0x7f0a0162",
+              ("id", "exo_minimal_controls"): "0x7f0a0163",
+              ("id", "exo_minimal_fullscreen"): "0x7f0a0164",
+              ("id", "exo_next"): "0x7f0a0165",
+              ("id", "exo_overflow_hide"): "0x7f0a0166",
+              ("id", "exo_overflow_show"): "0x7f0a0167",
+              ("id", "exo_overlay"): "0x7f0a0168",
+              ("id", "exo_pause"): "0x7f0a0169",
+              ("id", "exo_play"): "0x7f0a016a",
+              ("id", "exo_play_pause"): "0x7f0a016b",
+              ("id", "exo_playback_speed"): "0x7f0a016c",
+              ("id", "exo_position"): "0x7f0a016d",
+              ("id", "exo_prev"): "0x7f0a016e",
+              ("id", "exo_progress"): "0x7f0a016f",
+              ("id", "exo_progress_placeholder"): "0x7f0a0170",
+              ("id", "exo_repeat_toggle"): "0x7f0a0171",
+              ("id", "exo_rew"): "0x7f0a0172",
+              ("id", "exo_rew_with_amount"): "0x7f0a0173",
+              ("id", "exo_settings"): "0x7f0a0174",
+              ("id", "exo_shuffle"): "0x7f0a0176",
+              ("id", "exo_shutter"): "0x7f0a0177",
+              ("id", "exo_sub_text"): "0x7f0a0178",
+              ("id", "exo_subtitle"): "0x7f0a0179",
+              ("id", "exo_subtitles"): "0x7f0a017a",
+              ("id", "exo_text"): "0x7f0a017b",
+              ("id", "exo_time"): "0x7f0a017c",
+              ("id", "exo_top_controls"): "0x7f0a017d",
+              ("id", "exo_track_selection_view"): "0x7f0a017e",
+              ("id", "exo_vr"): "0x7f0a017f",
+              ("layout", "exo_chapter_bubble"): "0x7f0d0083",
+              ("layout", "exo_legacy_player_control_view"): "0x7f0d0084",
+              ("layout", "exo_list_divider"): "0x7f0d0085",
+              ("layout", "exo_player_control_view"): "0x7f0d0088",
+              ("layout", "exo_player_seek_view"): "0x7f0d0089",
+              ("layout", "exo_player_view"): "0x7f0d008a",
+              ("layout", "exo_styled_settings_list"): "0x7f0d008b",
+              ("layout", "exo_styled_settings_list_item"): "0x7f0d008c",
+              ("layout", "exo_styled_sub_settings_list_item"): "0x7f0d008d",
+              ("layout", "exo_track_selection_dialog"): "0x7f0d008e",
+          }
+          found = {}
+          pat = re.compile(r"resource (0x[0-9a-f]+) ([A-Za-z0-9_]+)/([A-Za-z0-9_]+)")
+          with open("/tmp/res_dump.txt", encoding="utf-8", errors="replace") as f:
+              for line in f:
+                  m = pat.search(line)
+                  if m:
+                      found[(m.group(2), m.group(3))] = m.group(1).lower()
+          bad = []
+          for key, want in sorted(expected.items()):
+              got = found.get(key)
+              if got is None:
+                  bad.append(f"MISSING {key[0]}/{key[1]} want {want}")
+              elif got != want:
+                  bad.append(f"MISMATCH {key[0]}/{key[1]} want {want} got {got}")
+          if bad:
+              print(f"PINNED RESOURCE GATE FAIL: {len(bad)} of {len(expected)} wrong")
+              for b in bad:
+                  print("  " + b)
+              sys.exit(1)
+          print(f"PINNED RESOURCE GATE PASS: all {len(expected)} pinned values correct")
+          EOF
+
       - name: Build runtime APK (arm64 + arm32)
         # 必须从 runtime/ 目录跑：runtime/ 内无 gradlew，且根
         # settings.gradle 的 include 清单里没有 :runtime，在根目录直接跑
