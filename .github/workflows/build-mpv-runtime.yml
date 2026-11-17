@@ -120,18 +120,22 @@ jobs:
           ./gradlew assembleMobileDebug --stacktrace --console=plain 2>&1 | tee build-host-g8a.log
 
       - name: Diagnose merged public.xml (TEMP, merge-crash gate debug)
-        # 临时诊断（CI run 44150482463 门禁 FAIL：public.xml 钉死 64 值在成品表里
-        # 零生效，54 个 id 仍 +1）。本步只打印、不失败，用于定位 AGP 合并／
-        # 链接在哪一步丢了钉死值；定因后删除本步。
+        # 临时诊断 v2（run 44165997913：intermediates 下根本没有 public.xml，
+        # merged public.xml 与 R.txt 路径均 NOT FOUND）。本步只打印、不失败；
+        # 定因后删除本步。
         run: |
-          echo "--- merged public.xml files under intermediates ---"
-          find app/build/intermediates -name "public.xml" 2>/dev/null | head -20 || true
-          echo "--- merged_res mobileDebug values/public.xml content ---"
-          cat "app/build/intermediates/merged_res/mobileDebug/values/public.xml" 2>/dev/null || echo "(merged public.xml NOT FOUND)"
-          echo "--- R.txt exo values (final symbol table) ---"
-          grep -E "exo_(artwork|ad_overlay|image|content_frame|controller|player_view)" "app/build/intermediates/runtime_symbol_list/mobileDebug/R.txt" 2>/dev/null || echo "(R.txt NOT FOUND or no match)"
-          echo "--- all public.xml under merged_res ---"
-          find app/build/intermediates/merged_res -name "public.xml" -exec wc -l {} \; 2>/dev/null || true
+          echo "--- intermediates top level ---"
+          ls app/build/intermediates/ || true
+          echo "--- find R.txt anywhere under app/build ---"
+          find app/build -name "R.txt" 2>/dev/null || true
+          echo "--- any file with <public elements under merged_res ---"
+          grep -rl "<public" app/build/intermediates/merged_res/ 2>/dev/null || echo "(no <public in merged_res)"
+          echo "--- merged_res tree (depth 2) ---"
+          find app/build/intermediates/merged_res -maxdepth 2 2>/dev/null | head -30 || true
+          echo "--- any *public* file under intermediates ---"
+          find app/build/intermediates -iname "*public*" 2>/dev/null || true
+          echo "--- R.txt exo lines (first R.txt found) ---"
+          R=$(find app/build -name "R.txt" 2>/dev/null | head -1); echo "R=$R"; grep -E "exo_artwork|exo_ad_overlay" "$R" 2>/dev/null || echo "(no R match)"
 
       - name: Assert pinned exo resource IDs (merge-crash gate)
         # NBD 合包崩溃根治门禁（INVEST_MERGE_CRASH.md §2.9／§3.1）：
