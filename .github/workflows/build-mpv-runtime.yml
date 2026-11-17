@@ -119,6 +119,20 @@ jobs:
           set -o pipefail
           ./gradlew assembleMobileDebug --stacktrace --console=plain 2>&1 | tee build-host-g8a.log
 
+      - name: Diagnose merged public.xml (TEMP, merge-crash gate debug)
+        # 临时诊断（CI run 44150482463 门禁 FAIL：public.xml 钉死 64 值在成品表里
+        # 零生效，54 个 id 仍 +1）。本步只打印、不失败，用于定位 AGP 合并／
+        # 链接在哪一步丢了钉死值；定因后删除本步。
+        run: |
+          echo "--- merged public.xml files under intermediates ---"
+          find app/build/intermediates -name "public.xml" 2>/dev/null | head -20 || true
+          echo "--- merged_res mobileDebug values/public.xml content ---"
+          cat "app/build/intermediates/merged_res/mobileDebug/values/public.xml" 2>/dev/null || echo "(merged public.xml NOT FOUND)"
+          echo "--- R.txt exo values (final symbol table) ---"
+          grep -E "exo_(artwork|ad_overlay|image|content_frame|controller|player_view)" "app/build/intermediates/runtime_symbol_list/mobileDebug/R.txt" 2>/dev/null || echo "(R.txt NOT FOUND or no match)"
+          echo "--- all public.xml under merged_res ---"
+          find app/build/intermediates/merged_res -name "public.xml" -exec wc -l {} \; 2>/dev/null || true
+
       - name: Assert pinned exo resource IDs (merge-crash gate)
         # NBD 合包崩溃根治门禁（INVEST_MERGE_CRASH.md §2.9／§3.1）：
         # fork-ui AAR 的 PlayerView 等 14 个类把 exo_* 资源 ID 以 ldc_w
