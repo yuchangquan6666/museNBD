@@ -72,6 +72,7 @@ import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
 import com.github.catvod.utils.Prefers;
+import com.github.catvod.utils.UriUtil;
 import com.google.common.net.HttpHeaders;
 import com.google.gson.JsonObject;
 
@@ -81,6 +82,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class PlayerManager implements ParseCallback {
@@ -953,6 +955,7 @@ public class PlayerManager implements ParseCallback {
 
     public boolean preload(PlaySpec spec, long startPositionMs, Object tag) {
         if (!canPreloadNext() || spec == null || !PlayerEngineFactory.canPreload(spec) || !PlayerEngineFactory.matches(engine, spec)) return false;
+        if (isInvalidPlayUrl(spec)) return false;
         clearPreload();
         PendingPreload preload = new PendingPreload(spec.checkUa(), Math.max(0, startPositionMs), tag);
         pendingPreload = preload;
@@ -1101,12 +1104,62 @@ public class PlayerManager implements ParseCallback {
         browsePreparing = false;
     }
 
+    // Two-error fix #3: PlaySpec 入口 scheme 校验。唯一 choke 点是 startMediaItem
+    //（start／browse／解析成功／restart／时移全部汇到这里）；preload 另在
+    // preload() 里同口径静默跳过（预加载只是尽力而为，不弹报错）。
+    // 只拦两类：① schemeless 且非绝对路径（裸名／相对路径——23:19 报错里的裸
+    // 文件名就是这一类，进 DefaultDataSource 即按相对路径开，ENOENT）；②
+    // file:// 后面跟相对路径（#6 之前 toLocalUrl 产出的旧形状，authority 段
+    // 会被当成主机名，FileDataSource 同样 ENOENT）。
+    // 绝对路径（以 / 开头）放行：UriUtil.uri 会把它转成 file://，是合法本地文件。
+    // url 为空不拦：解析流（fromParse）此时 url 仍为空，沿用原有静默路径。
+    // 已知合法 scheme 见 KNOWN_PLAY_SCHEMES（http／https／rtsp／rtspt／rtmp／
+    // file／content／smb／push／proxy／assets／magnet／thunder／ed2k／ftp／
+    // tvbus／cmg／video／webview／data／edl，逐一出自代码：MpvErrorMapper 的
+    // 网络六种、PlayerEngineFactory.requiresExo 的 smb、FileChooser 的 file／
+    // content、Source 抽取器的 push／magnet／thunder／ed2k／ftp／tvbus、
+    // UrlUtil.convert 的 proxy／assets、ConcatenatingUrl 的 edl、CMG 的 cmg）；
+    // 不在名单里的 scheme 一律放行并记日志——宁可漏拦，不可误拦。
+    private static final Set<String> KNOWN_PLAY_SCHEMES = Set.of(
+            "http", "https", "rtsp", "rtspt", "rtmp", "file", "content", "smb",
+            "push", "proxy", "assets", "magnet", "thunder", "ed2k", "ftp",
+            "tvbus", "cmg", "video", "webview", "data", "edl");
+
+    private boolean isInvalidPlayUrl(PlaySpec spec) {
+        String raw = spec == null ? null : spec.getUrl();
+        if (raw == null || raw.isEmpty()) return false;
+        String url = spec.getUri().toString();
+        String scheme = UriUtil.scheme(url);
+        if (scheme.isEmpty()) {
+            if (url.startsWith("/")) return false;
+            Log.w("TV-Playback", "Two-error #3 rejecting schemeless play url: " + truncateUrl(raw));
+            return true;
+        }
+        if ("file".equals(scheme) && url.startsWith("file://")) {
+            String rest = url.substring("file://".length());
+            if (!rest.startsWith("/") && !rest.startsWith("localhost/")) {
+                Log.w("TV-Playback", "Two-error #3 rejecting relative file url: " + truncateUrl(raw));
+                return true;
+            }
+        }
+        if (!KNOWN_PLAY_SCHEMES.contains(scheme)) Log.w("TV-Playback", "Two-error #3 unknown play scheme, passing through: " + scheme);
+        return false;
+    }
+
+    private static String truncateUrl(String url) {
+        return url.length() <= 120 ? url : url.substring(0, 120) + "...";
+    }
+
     private void setMediaItem(long timeout, long startPositionMs, boolean newMedia) {
         if (spec == null || spec.getUrl() == null) return;
         startMediaItem(timeout, startPositionMs, newMedia, true);
     }
 
     private void startMediaItem(long timeout, long startPositionMs, boolean newMedia, boolean prepare) {
+        if (isInvalidPlayUrl(spec)) {
+            callback.onError(ResUtil.getString(R.string.error_play_invalid_url));
+            return;
+        }
         endSpeedPress();
         if (newMedia && refreshAttempted) spec.refresh();
         if (newMedia) mpvDrmExoFallback = false;
