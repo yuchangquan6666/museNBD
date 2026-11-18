@@ -104,18 +104,34 @@ jobs:
           echo "--- build log tail ---"
           tail -n 60 build-base.log 2>/dev/null || echo "(no build log)"
 
-      - name: Upload APK artifact
+      # 2026-11-19：actions/upload-artifact 已撞 GitHub artifact 存储配额
+      #（"Artifact storage quota has been hit"，重算窗口等过两次仍满），
+      # 改推 release 资产（tag ci-builds，已存在则覆盖旧资产），不再走 artifacts。
+      - name: Upload APK to release (ci-builds)
         if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mobile-debug-apks
-          path: app/build/outputs/apk/mobile/debug/*.apk
-          if-no-files-found: warn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! ls app/build/outputs/apk/mobile/debug/*.apk >/dev/null 2>&1; then
+            echo "no APK produced, skipping release upload"
+            exit 0
+          fi
+          gh release view ci-builds --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create ci-builds --repo "$GITHUB_REPOSITORY" --title "CI builds" \
+              --notes "Automated CI builds: mobile debug APK + build log."
+          gh release upload ci-builds --repo "$GITHUB_REPOSITORY" --clobber \
+            app/build/outputs/apk/mobile/debug/*.apk
 
-      - name: Upload build log artifact
+      - name: Upload build log to release (ci-builds)
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-base-log
-          path: build-base.log
-          if-no-files-found: warn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f build-base.log ]; then
+            echo "no build log, skipping release upload"
+            exit 0
+          fi
+          gh release view ci-builds --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create ci-builds --repo "$GITHUB_REPOSITORY" --title "CI builds" \
+              --notes "Automated CI builds: mobile debug APK + build log."
+          gh release upload ci-builds --repo "$GITHUB_REPOSITORY" --clobber build-base.log
