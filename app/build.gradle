@@ -154,19 +154,29 @@ dependencies {
     // exoplayer-dash/hls/rtsp, decoder (A7: explicit declaration — see G6),
     // effect (A8: explicit declaration — see G6). datasource itself is
     // declared below and resolves to the fork artifact in maven-repo/.
-    // G6 (route B): the 8 kept stock declarations NO LONGER carry the
-    // 5-module exclude sets — the local repo's first position already
-    // guarantees the 6 fork artifacts win over stock of the same GAV, and
-    // the old excludes would cut the fork artifacts out of each
-    // declaration's transitive graph (e.g. datasource's own excludes
-    // would drop its fork common). If a stock twin ever leaks back in
-    // from another path, add a targeted exclude for that one module —
-    // never a blanket 'androidx.media3' group exclude (A8 lesson).
+    // G6 (route B, exoplayer exception): the 8 kept stock declarations NO
+    // LONGER carry the 5-module exclude sets — the local repo's first
+    // position already guarantees the 6 fork artifacts win over stock of
+    // the same GAV. The ONE exception is media3-exoplayer: it is NOT in
+    // maven-repo/ (route B downgrade — host eats the old fork exoplayer
+    // AAR from app/libs/), so dash/hls/rtsp would pull STOCK exoplayer
+    // 1.11.0 back in (CI run 44630427005: 1814 duplicate classes +
+    // fork-only APIs missing at compile). Those three declarations keep
+    // a targeted media3-exoplayer exclude only; the other five exclude
+    // sets stay deleted. If a stock twin ever leaks back in from another
+    // path, add a targeted exclude for that one module — never a blanket
+    // 'androidx.media3' group exclude (A8 lesson).
     // NOT added: media3-decoder-ffmpeg (1.11.0 is not published on
     // Maven, 404 — provided by lib-decoder-ffmpeg-release.aar in app/libs/).
-    implementation libs.media3.exoplayer.dash
-    implementation libs.media3.exoplayer.hls
-    implementation libs.media3.exoplayer.rtsp
+    implementation(libs.media3.exoplayer.dash) {
+        exclude group: 'androidx.media3', module: 'media3-exoplayer'
+    }
+    implementation(libs.media3.exoplayer.hls) {
+        exclude group: 'androidx.media3', module: 'media3-exoplayer'
+    }
+    implementation(libs.media3.exoplayer.rtsp) {
+        exclude group: 'androidx.media3', module: 'media3-exoplayer'
+    }
     implementation libs.media3.datasource
     implementation libs.media3.datasource.okhttp
     implementation libs.media3.session
