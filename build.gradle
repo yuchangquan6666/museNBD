@@ -3,6 +3,27 @@ plugins {
     alias libs.plugins.android.library apply false
 }
 
+// NBD route A — fork media3 source modules (FongMi/media @3c2cbe8): every
+// stock media3 coordinate for the 5 fork modules resolves to the source
+// project instead of Maven, in every project of this build (the shim library
+// modules need it too — e.g. extractor's stock media3-decoder depends on
+// media3-common, which must land on :media3-common, not on Maven).
+// effect is deliberately NOT substituted (stays on stock Maven 1.11.0 + app
+// sources, A8); database / datasource / decoder stay on stock Maven (their
+// transitive media3-common is substituted to the project by the rules below).
+// ui-danmaku has no Maven coordinate in the app, so it needs no rule.
+allprojects {
+    configurations.configureEach { cfg ->
+        cfg.resolutionStrategy.dependencySubstitution { subs ->
+            subs.substitute(subs.module('androidx.media3:media3-common')).using(subs.project(':media3-common'))
+            subs.substitute(subs.module('androidx.media3:media3-container')).using(subs.project(':media3-container'))
+            subs.substitute(subs.module('androidx.media3:media3-exoplayer')).using(subs.project(':media3-exoplayer'))
+            subs.substitute(subs.module('androidx.media3:media3-extractor')).using(subs.project(':media3-extractor'))
+            subs.substitute(subs.module('androidx.media3:media3-ui')).using(subs.project(':media3-ui'))
+        }
+    }
+}
+
 tasks.register('clean', Delete) {
     delete rootProject.layout.buildDirectory
 }

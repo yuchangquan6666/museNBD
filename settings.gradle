@@ -26,4 +26,30 @@ include ':chaquo'
 include ':nodejs'
 include ':quickjs'
 include ':thunder'
+// NBD route A — fork media3 as source modules (FongMi/media @3c2cbe8, see
+// BUILD_NBD_TRACKNAME.md §1): the fork's own build.gradle.kts files are not
+// used (they apply the media repo's build-logic plugins and :lib-* module
+// names, which do not exist in this host build); host-side wiring lives in
+// gradle/media3-fork/*.gradle, fork sources untouched. ui-danmaku is the 6th
+// supporting module: PlayerView imports it and the old fork ui AAR embedded
+// its classes, so ui cannot compile without it. Substitution rules (stock
+// coordinate -> project) live in the root build.gradle.
+include ':media3-common'
+project(':media3-common').projectDir = file('media3-fork/libraries/common')
+project(':media3-common').buildFile = file('gradle/media3-fork/common.gradle')
+include ':media3-container'
+project(':media3-container').projectDir = file('media3-fork/libraries/container')
+project(':media3-container').buildFile = file('gradle/media3-fork/container.gradle')
+include ':media3-exoplayer'
+project(':media3-exoplayer').projectDir = file('media3-fork/libraries/exoplayer')
+project(':media3-exoplayer').buildFile = file('gradle/media3-fork/exoplayer.gradle')
+include ':media3-extractor'
+project(':media3-extractor').projectDir = file('media3-fork/libraries/extractor')
+project(':media3-extractor').buildFile = file('gradle/media3-fork/extractor.gradle')
+include ':media3-ui'
+project(':media3-ui').projectDir = file('media3-fork/libraries/ui')
+project(':media3-ui').buildFile = file('gradle/media3-fork/ui.gradle')
+include ':media3-ui-danmaku'
+project(':media3-ui-danmaku').projectDir = file('media3-fork/libraries/ui_danmaku')
+project(':media3-ui-danmaku').buildFile = file('gradle/media3-fork/ui-danmaku.gradle')
 rootProject.name = "TV"

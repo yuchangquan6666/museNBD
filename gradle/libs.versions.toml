@@ -53,6 +53,16 @@ textdrawable = "1.0.3"
 zxingAndroidEmbedded = "4.3.0"
 zxingCore = "3.5.4"
 
+# NBD route A — fork media3 source modules (FongMi/media @3c2cbe8): versions
+# taken from the fork's own catalog (gradle/libs.versions.toml @3c2cbe8).
+exifinterface = "1.3.6"
+jsr305 = "3.0.2"
+errorproneAnnotations = "2.15.0"
+checkerframeworkQual = "3.13.0"
+kotlinAnnotationsJvm = "1.9.0"
+j2objcAnnotations = "2.8"
+animalSnifferAnnotations = "1.21"
+
 [libraries]
 annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
 appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
@@ -63,6 +73,7 @@ lifecycle-service = { group = "androidx.lifecycle", name = "lifecycle-service", 
 media = { group = "androidx.media", name = "media", version.ref = "media" }
 media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 media3-container = { group = "androidx.media3", name = "media3-container", version.ref = "media3" }
+media3-database = { group = "androidx.media3", name = "media3-database", version.ref = "media3" }
 media3-datasource = { group = "androidx.media3", name = "media3-datasource", version.ref = "media3" }
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 media3-decoder = { group = "androidx.media3", name = "media3-decoder", version.ref = "media3" }
@@ -124,6 +135,18 @@ smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
 textdrawable = { group = "com.github.jahirfiquitiva", name = "TextDrawable", version.ref = "textdrawable" }
 zxing-android-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxingAndroidEmbedded" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
+
+# NBD route A — fork media3 source modules: exifinterface is used by the fork
+# exoplayer module (DefaultDownloadIndex / DownloadManager); the 6 annotation
+# libs are compileOnly deps that media3's configureCommonConfig adds to every
+# module (they satisfy javac when it parses Guava etc., and are not bundled).
+exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
+jsr305 = { group = "com.google.code.findbugs", name = "jsr305", version.ref = "jsr305" }
+errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_annotations", version.ref = "errorproneAnnotations" }
+checkerframework-qual = { group = "org.checkerframework", name = "checker-qual", version.ref = "checkerframeworkQual" }
+kotlin-annotations-jvm = { group = "org.jetbrains.kotlin", name = "kotlin-annotations-jvm", version.ref = "kotlinAnnotationsJvm" }
+j2objc-annotations = { group = "com.google.j2objc", name = "j2objc-annotations", version.ref = "j2objcAnnotations" }
+animal-sniffer-annotations = { group = "org.codehaus.mojo", name = "animal-sniffer-annotations", version.ref = "animalSnifferAnnotations" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

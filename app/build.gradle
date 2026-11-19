@@ -19,8 +19,8 @@ android {
         applicationId "com.fongmi.android.tv"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
-        versionCode 587
-        versionName "5.8.7"
+        versionCode 588
+        versionName "5.8.8"
         manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('')
         javaCompileOptions {
             annotationProcessorOptions {
@@ -99,13 +99,32 @@ android {
 AbiApkPackaging.configure(project, SingleArtifact.APK.INSTANCE)
 
 dependencies {
-    implementation fileTree(dir: "libs", include: ["*.aar"])
+    // NBD route A: only the 4 non-media3 AARs remain as files() — the 5 fork
+    // media3 AARs are gone from app/libs/ (source projects now, see
+    // settings.gradle). fileTree is deleted so no future AAR can sneak back
+    // in unnoticed. One-line purpose per file:
+    // lib-decoder-ffmpeg-release.aar: media3 decoder-ffmpeg, stock 1.11.0 is
+    //   not published on Maven (404) — no coordinate exists.
+    // lib-mpvplayer-release.aar: MPV player runtime (androidx.media3.mpvplayer).
+    // hook-release.aar: com.fongmi.hook (Chromium / Hook — WebView / JS hook).
+    // tvbus-release.aar: com.tvbus.engine TVCore (TVBus engine).
+    implementation files('libs/lib-decoder-ffmpeg-release.aar', 'libs/lib-mpvplayer-release.aar', 'libs/hook-release.aar', 'libs/tvbus-release.aar')
+    // NBD route A: the 5 fork media3 modules as source projects (explicit —
+    // the substitution rules in the root build.gradle also redirect every
+    // transitive stock coordinate to these projects).
+    implementation project(':media3-common')
+    implementation project(':media3-container')
+    implementation project(':media3-exoplayer')
+    implementation project(':media3-extractor')
+    implementation project(':media3-ui')
     implementation project(':catvod')
     implementation libs.appcompat
     implementation libs.lifecycle.service
     implementation libs.media
-    // G4: fork media3 AARs (FongMi/media release-1.11.0-fongmi, HEAD 3c2cbe8)
-    // replace the 5 stock modules below — common / exoplayer / ui / extractor / container.
+    // G4: fork media3 (FongMi/media release-1.11.0-fongmi, HEAD 3c2cbe8) is
+    // now 5 source projects (route A, NBD trackname) — common / exoplayer /
+    // ui / extractor / container — replacing the 5 stock modules below.
+    // The 5 fork AARs are removed from app/libs/ (see files() above).
     // effect's 5 custom classes (ColorToneAdjustEffect / DetailAdjustEffect /
     // VideoAdjustment x3) are now provided by app sources
     // (app/src/main/java/androidx/media3/effect/, A8 R1), NOT by a fork AAR:
@@ -113,15 +132,22 @@ dependencies {
     // androidx.media3.effect clashed with stock media3-effect 1.11.0
     // (CI run 43572567412, see A8_DESIGN §7). The other 238 stock effect
     // classes are provided by explicit stock Maven declaration (A8).
-    // container is likewise provided by the fork AAR in app/libs/
-    // (NoSuchFieldError fix, INVEST_NOSUCHFIELD.md §4.1); database still
+    // container is likewise provided by the fork source project
+    // :media3-container (NoSuchFieldError fix, INVEST_NOSUCHFIELD.md §4.1 —
+    // the fork-only field NalUnitUtil$PpsData.numRefIdxL0DefaultActiveMinus1
+    // lives in the fork container module's NalUnitUtil, read by extractor's
+    // H264Reader); database still
     // resolves transitively via datasource (8 defs verified in the A7 dex).
     // Kept on stock Maven 1.11.0: datasource, datasource-okhttp, session,
     // exoplayer-dash/hls/rtsp, decoder (A7: explicit declaration — see G6),
     // effect (A8: explicit declaration — see G6).
     // G6 (T1): each kept stock declaration excludes 5 modules
     // (common / exoplayer / ui / extractor / effect) from its
-    // transitive graph. Without this, the 6 declarations pull stock common /
+    // transitive graph. (Route A note: the 5 excludes remove the Maven
+    // coordinates only; the fork modules are supplied separately as source
+    // projects — substitution in the root build.gradle + explicit project()
+    // deps above — so the excludes no longer starve the graph the way the
+    // A7 decoder gap did.) Without this, the 6 declarations pull stock common /
     // exoplayer / extractor back in (1,741 duplicate classes measured
     // locally — see BUILD_G6.md §3) and checkMobileDebugDuplicateClasses
     // fails. The exclusion set is deliberately NOT a blanket
@@ -134,7 +160,7 @@ dependencies {
     // media3-exoplayer, and the exoplayer exclude above cuts it in all 6
     // declarations, so decoder never resolved. It is now declared explicitly
     // below with the same 5 excludes (its only compile dependency is
-    // media3-common, supplied by the fork AAR).
+    // media3-common, supplied by the fork source project :media3-common).
     // A8 correction: effect has NO transitive route into the graph at all —
     // no kept declaration depends on it (not even media3-exoplayer, which
     // loads it via Class.forName), so the effect exclude above did NOT cut
@@ -148,7 +174,7 @@ dependencies {
     // exclude above stays as a defensive item (same 5-exclude set as the
     // other declarations); the stock effect declaration
     // added in A8 is unchanged (the stock container declaration is
-    // deleted below — container is now the fork AAR, see below).
+    // deleted below — container is now the fork source project, see below).
     // NOT added: media3-decoder-ffmpeg (1.11.0 is not published on
     // Maven, 404 — provided by lib-decoder-ffmpeg-release.aar in app/libs/).
     implementation(libs.media3.exoplayer.dash) {
@@ -216,10 +242,10 @@ dependencies {
         exclude group: 'androidx.media3', module: 'media3-effect'
     }
     // NoSuchFieldError fix (INVEST_NOSUCHFIELD.md §4.1): container is now the
-    // fork AAR lib-media3-fork-container-release.aar in app/libs/ (same
-    // FongMi/media HEAD 3c2cbe8 as the other 4 fork AARs; picked up by the
-    // fileTree at the top of dependencies). The stock Maven declaration is
-    // deleted on purpose: the fork extractor reads fork-only
+    // fork source project :media3-container (same FongMi/media HEAD 3c2cbe8
+    // as the other 4 fork modules; wired in settings.gradle, substituted in
+    // the root build.gradle). The stock Maven declaration is deleted on
+    // purpose: the fork extractor reads fork-only
     // NalUnitUtil$PpsData.numRefIdxL0DefaultActiveMinus1, which stock
     // container 1.11.0 lacks — every H.264 I-slice crashed with
     // NoSuchFieldError. Keeping both would also duplicate the container
