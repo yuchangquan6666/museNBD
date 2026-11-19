@@ -18,10 +18,39 @@
 # 均报 quota hit；删 museNBD 的 93MB、等 6–12h 重算均无效，且绝不删
 # apk-cloud-build 的任何东西。Release 资产不占 Actions artifacts 配额。
 # 权限 contents: write 只为建 release／传资产；构建步骤本身未动。
+# 步骤 7（2026-11-19，分支 g8b/mpv-module，基 ae0e2fa 含 exoroot 根治）：
+# - workflow_dispatch 新增三个输入：catalog_url（必填，默认指向推荐的
+#   公开仓 yuchangquan6666/museNBD-runtime 的 runtime tag 下的
+#   runtime-catalog.json——该公开仓尚不存在，此默认值是推荐值、待主控
+#   确认仓名后重跑一次、只换 catalog_url；不要自行建仓）、
+#   publish_repo / publish_tag（均空 = 不发布到稳定托管）。
+# - host 构建加 -PtvRuntimeCatalog=<catalog_url>，烘进 manifest
+#   meta-data com.fongmi.runtime.catalog（app/build.gradle:24）。
+# - runtime 构建后生成 schema-1 catalog JSON（两 ABI 实测 sha256/size），
+#   另作 workflow artifact（runtime-catalog）并补传进 draft release；
+#   publish 输入非空时再传目标 release（--clobber）。
+# - 从 build-base.yml 移植 DEX 门禁步（type_ids 重复即 FAIL）到 host 构建后。
+# - build-base.yml 与 main 均不动。
 name: Build mpv runtime (G8a)
 
 on:
   workflow_dispatch:
+    inputs:
+      catalog_url:
+        description: 'Runtime catalog URL baked into host manifest (com.fongmi.runtime.catalog)'
+        required: true
+        default: 'https://github.com/yuchangquan6666/museNBD-runtime/releases/download/runtime/runtime-catalog.json'
+        type: string
+      publish_repo:
+        description: 'Repo to publish runtime APKs + catalog to (e.g. yuchangquan6666/museNBD-runtime); empty = skip publish'
+        required: false
+        default: ''
+        type: string
+      publish_tag:
+        description: 'Release tag in publish_repo (e.g. runtime); empty = skip publish'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   # contents: write 只为建 draft release 并上传资产（D-CI5）；构建不写仓。
@@ -114,10 +143,46 @@ jobs:
         # 用 debug 而不用 release：app/build.gradle 使 debug 在签名配置
         # 存在时共用 release 签名配置（即 testkey），且 debug 不开
         # minify／shrink，与 G7 产物同形态、可直接对比。
+        # 步骤 7：-PtvRuntimeCatalog 把 catalog URL 烘进 manifest
+        # meta-data com.fongmi.runtime.catalog（app/build.gradle:24）。
+        env:
+          CATALOG_URL: ${{ inputs.catalog_url }}
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleMobileDebug --stacktrace --console=plain 2>&1 | tee build-host-g8a.log
+          ./gradlew assembleMobileDebug -PtvRuntimeCatalog="$CATALOG_URL" --stacktrace --console=plain 2>&1 | tee build-host-g8a.log
+
+      - name: DEX gate - no duplicate type_ids
+        # 步骤 7(f)：从 build-base.yml 原样移植。逐个 classes*.dex
+        # 读 type_ids 表，descriptor_idx 重复即 FAIL 拦下，不许进签名/上传。
+        if: success()
+        run: |
+          echo "head_sha=$GITHUB_SHA"
+          python3 - <<'EOF'
+          import glob, struct, sys, zipfile
+          apks = sorted(glob.glob('app/build/outputs/apk/mobile/debug/*.apk'))
+          assert apks, 'no APK produced'
+          fail = False
+          for apk in apks:
+              with zipfile.ZipFile(apk) as z:
+                  dexes = [n for n in z.namelist() if n.startswith('classes') and n.endswith('.dex')]
+                  assert dexes, f'{apk}: no classes*.dex'
+                  for name in dexes:
+                      data = z.read(name)
+                      assert data[:4] == b'dex\n', f'{name}: bad magic'
+                      (type_ids_size,) = struct.unpack_from('<I', data, 0x40)
+                      (type_ids_off,) = struct.unpack_from('<I', data, 0x44)
+                      seen, dup = set(), 0
+                      for i in range(type_ids_size):
+                          (d,) = struct.unpack_from('<I', data, type_ids_off + 4 * i)
+                          if d in seen:
+                              dup += 1
+                          seen.add(d)
+                      print(f'{apk}:{name}: type_ids={type_ids_size} duplicates={dup}')
+                      if dup:
+                          fail = True
+          sys.exit(1 if fail else 0)
+          EOF
 
       - name: Build runtime APK (arm64 + arm32)
         # 必须从 runtime/ 目录跑：runtime/ 内无 gradlew，且根
@@ -135,6 +200,10 @@ jobs:
         # 任一失败即本 job 失败，不得靠人工事后发现。
         # 指纹相等性由人工在日志里比对两行 SHA-256 digest
         # （均为 testkey 全值 A4:0D:A8:0A:…:F5:DC）。
+        # 步骤 7：另核 host manifest 里 com.fongmi.runtime.catalog
+        # 的值必须等于本次 dispatch 传入的 catalog_url。
+        env:
+          CATALOG_URL: ${{ inputs.catalog_url }}
         run: |
           set -euo pipefail
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
@@ -158,6 +227,74 @@ jobs:
               assert z.getinfo(n).compress_type == zipfile.ZIP_STORED, n
           print("pairing check OK")
           EOF
+          # Catalog URL baked into host manifest must equal the dispatch input.
+          "$AAPT" dump xmltree "$HOST_APK" AndroidManifest.xml | grep -F "com.fongmi.runtime.catalog" -A 1
+          "$AAPT" dump xmltree "$HOST_APK" AndroidManifest.xml | grep -F "$CATALOG_URL"
+          echo "host manifest catalog URL OK: $CATALOG_URL"
+
+      - name: Generate runtime catalog JSON (schema 1)
+        # 步骤 7(c)：runtime 构建后，由两个 runtime APK 的实测 sha256/size +
+        # 各自 assets/runtime.json 的版本，生成 schema-1 catalog JSON。
+        # artifacts[] 的 url = catalog_url 所在目录 + runtime APK 文件名
+        # （与 RuntimeInstaller.getExternalAsset 的解析口径一致：
+        # schema==1、modules[].id/packageName/compatibilityId/versionCode/
+        # versionName、artifacts[].abi/url/size/sha256/minSdk）。
+        env:
+          CATALOG_URL: ${{ inputs.catalog_url }}
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          import glob, hashlib, json, os, zipfile
+          catalog_url = os.environ["CATALOG_URL"]
+          assert catalog_url.startswith("https://"), catalog_url
+          assert catalog_url.endswith("/runtime-catalog.json"), catalog_url
+          base = catalog_url.rsplit("/", 1)[0] + "/"
+          specs = [
+              ("arm64-v8a", "runtime-mpv-arm64_v8a.apk"),
+              ("armeabi-v7a", "runtime-mpv-armeabi_v7a.apk"),
+          ]
+          artifacts = []
+          versions = set()
+          for abi, name in specs:
+              hits = glob.glob(f"runtime/build/mpv/outputs/apk/*/release/{name}")
+              assert len(hits) == 1, f"{name}: expected 1 APK, found {hits}"
+              path = hits[0]
+              with open(path, "rb") as f:
+                  data = f.read()
+              sha = hashlib.sha256(data).hexdigest()
+              with zipfile.ZipFile(path) as z:
+                  meta = json.loads(z.read("assets/runtime.json"))
+              assert meta["module"] == "mpv", meta
+              assert meta["packageName"] == "com.fongmi.runtime.mpv", meta
+              assert meta["compatibilityId"] == "mpv-jni-ffmpeg-shared-v1", meta
+              versions.add((meta["versionCode"], meta["versionName"]))
+              artifacts.append({
+                  "abi": abi,
+                  "url": base + name,
+                  "size": len(data),
+                  "sha256": sha,
+                  "minSdk": 24,
+              })
+              print(f"{abi}: {path} size={len(data)} sha256={sha} version={meta['versionCode']}/{meta['versionName']}")
+          assert len(versions) == 1, f"runtime APK versions disagree: {versions}"
+          (code, ver) = versions.pop()
+          catalog = {
+              "schema": 1,
+              "modules": [{
+                  "id": "mpv",
+                  "packageName": "com.fongmi.runtime.mpv",
+                  "compatibilityId": "mpv-jni-ffmpeg-shared-v1",
+                  "versionCode": code,
+                  "versionName": ver,
+                  "artifacts": artifacts,
+              }],
+          }
+          with open("runtime-catalog.json", "w", encoding="utf-8") as f:
+              json.dump(catalog, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          print(open("runtime-catalog.json").read())
+          EOF
+          ls -l runtime-catalog.json
 
       - name: Upload APKs to draft release (Release assets)
         # D-CI5：产物改走 draft Release 资产（原因见文件头）。tag 用 run id
@@ -190,6 +327,54 @@ jobs:
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
           gh release view "$TAG" --json tagName,url
 
+      - name: Upload catalog JSON as workflow artifact
+        # 步骤 7(d)：catalog JSON 另走 workflow artifact（名 runtime-catalog），
+        # 与 draft release 的 4 个 APK 互补。D-CI5 曾撞 artifact 配额，
+        # 故本步 continue-on-error：catalog 同时进 draft release（下一步），
+        # 配额失败不得拉红一次已配对成功的构建。
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-catalog
+          path: runtime-catalog.json
+          if-no-files-found: error
+
+      - name: Upload catalog JSON to draft release
+        # 步骤 7(d) 补充：catalog JSON 同样进同一 draft release，
+        # 即使 workflow artifact 配额撞满也能从 release 取到。
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ci-g8a-${{ github.run_id }}"
+          gh release view "$TAG" >/dev/null 2>&1 || { echo "no draft release $TAG; skipping catalog upload"; exit 1; }
+          gh release upload "$TAG" runtime-catalog.json --clobber
+          gh release view "$TAG" --json assets --jq '.assets | map(.name) | join(", ")'
+
+      - name: Publish runtime APKs + catalog to stable hosting
+        # 步骤 7(e)：publish_repo/publish_tag 均非空时才发布
+        # （默认均空 = 不发布）。目标 release 不存在则新建。
+        # 注意：github.token 只覆盖本仓；跨仓发布须把有目标仓写权限的
+        # PAT（repo scope）存为 secret RUNTIME_PUBLISH_PAT 并改本步
+        # GH_TOKEN，否则本步会 404。现阶段输入留空、本步跳过。
+        if: ${{ inputs.publish_repo != '' && inputs.publish_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO="${{ inputs.publish_repo }}"
+          TAG="${{ inputs.publish_tag }}"
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$REPO" --title "MPV runtime $TAG" \
+              --notes "MPV runtime APKs + catalog, paired with testkey-signed host (run ${{ github.run_id }}, commit ${{ github.sha }})."
+          gh release upload "$TAG" --repo "$REPO" --clobber \
+            runtime/build/mpv/outputs/apk/*/release/runtime-mpv-arm64_v8a.apk \
+            runtime/build/mpv/outputs/apk/*/release/runtime-mpv-armeabi_v7a.apk \
+            runtime-catalog.json
+          gh release view "$TAG" --repo "$REPO" --json tagName,assets --jq '.assets | map(.name) | join(", ")'
+
       - name: Upload build logs to draft release
         # 构建失败时无 release，本步静默跳过（不掩盖构建失败）；
         # 构建成功时把两份日志补传进同一 draft release。
@@ -219,6 +404,8 @@ jobs:
         run: |
           echo "--- APK outputs ---"
           find app/build/outputs runtime/build/mpv/outputs -name "*.apk" -exec ls -l {} \; 2>/dev/null || echo "(no APK produced)"
+          echo "--- runtime catalog ---"
+          cat runtime-catalog.json 2>/dev/null || echo "(no catalog generated)"
           echo "--- host build log tail ---"
           tail -n 40 build-host-g8a.log 2>/dev/null || echo "(no host build log)"
           echo "--- runtime build log tail ---"
