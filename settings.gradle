@@ -30,26 +30,32 @@ include ':thunder'
 // BUILD_NBD_TRACKNAME.md §1): the fork's own build.gradle.kts files are not
 // used (they apply the media repo's build-logic plugins and :lib-* module
 // names, which do not exist in this host build); host-side wiring lives in
-// gradle/media3-fork/*.gradle, fork sources untouched. ui-danmaku is the 6th
-// supporting module: PlayerView imports it and the old fork ui AAR embedded
-// its classes, so ui cannot compile without it. Substitution rules (stock
-// coordinate -> project) live in the root build.gradle.
+// each module's muse-wiring.gradle (content identical to the former
+// gradle/media3-fork/*.gradle). Relocated, not rewritten: Gradle 9 removed
+// ProjectDescriptor.setBuildFile, so a build file outside the project dir
+// can no longer be pointed at — buildFileName (a file inside the project
+// dir) is the only supported hook. The fork's build.gradle.kts files stay
+// in place untouched and unread; only the new muse-wiring.gradle is the
+// module build file. ui-danmaku is the 6th supporting module: PlayerView
+// imports it and the old fork ui AAR embedded its classes, so ui cannot
+// compile without it. Substitution rules (stock coordinate -> project) live
+// in the root build.gradle.
 include ':media3-common'
 project(':media3-common').projectDir = file('media3-fork/libraries/common')
-project(':media3-common').buildFile = file('gradle/media3-fork/common.gradle')
+project(':media3-common').buildFileName = 'muse-wiring.gradle'
 include ':media3-container'
 project(':media3-container').projectDir = file('media3-fork/libraries/container')
-project(':media3-container').buildFile = file('gradle/media3-fork/container.gradle')
+project(':media3-container').buildFileName = 'muse-wiring.gradle'
 include ':media3-exoplayer'
 project(':media3-exoplayer').projectDir = file('media3-fork/libraries/exoplayer')
-project(':media3-exoplayer').buildFile = file('gradle/media3-fork/exoplayer.gradle')
+project(':media3-exoplayer').buildFileName = 'muse-wiring.gradle'
 include ':media3-extractor'
 project(':media3-extractor').projectDir = file('media3-fork/libraries/extractor')
-project(':media3-extractor').buildFile = file('gradle/media3-fork/extractor.gradle')
+project(':media3-extractor').buildFileName = 'muse-wiring.gradle'
 include ':media3-ui'
 project(':media3-ui').projectDir = file('media3-fork/libraries/ui')
-project(':media3-ui').buildFile = file('gradle/media3-fork/ui.gradle')
+project(':media3-ui').buildFileName = 'muse-wiring.gradle'
 include ':media3-ui-danmaku'
 project(':media3-ui-danmaku').projectDir = file('media3-fork/libraries/ui_danmaku')
-project(':media3-ui-danmaku').buildFile = file('gradle/media3-fork/ui-danmaku.gradle')
+project(':media3-ui-danmaku').buildFileName = 'muse-wiring.gradle'
 rootProject.name = "TV"

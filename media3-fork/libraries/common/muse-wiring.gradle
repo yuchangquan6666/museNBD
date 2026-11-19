@@ -6,7 +6,7 @@
 // (namespace, SDK levels, deps incl. the compileOnly annotation libs that
 // media3's configureCommonConfig adds to every module) against the host
 // catalog. Fork sources are untouched; the wiring lives in settings.gradle
-// (projectDir / buildFile) and the root build.gradle (substitution).
+// (projectDir / buildFileName) and the root build.gradle (substitution).
 plugins {
     id 'com.android.library'
 }
