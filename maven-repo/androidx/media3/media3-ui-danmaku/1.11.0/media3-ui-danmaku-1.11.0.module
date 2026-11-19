@@ -1,0 +1,159 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "androidx.media3",
+    "module": "media3-ui-danmaku",
+    "version": "1.11.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.1.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.media3",
+          "module": "media3-common",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-datasource",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "com.squareup.okhttp3",
+          "module": "okhttp",
+          "version": {
+            "requires": "4.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-ui-danmaku-1.11.0.aar",
+          "url": "media3-ui-danmaku-1.11.0.aar",
+          "size": 116695,
+          "sha512": "1cd441c4e756a3bff2b5c1d342b9e06556aaa09ccf226149b715e8fdb828b9953852bffaca2c78c6345501a19764b2847329d692df080f19b6728a8a710d58d3",
+          "sha256": "43ca22377b8915695ec71a02accdd227e7ea77a6abc9edbd5eb69e2a3728b252",
+          "sha1": "0ba933d0ecd7fa24fd3f7222f37f77e0ec3129fa",
+          "md5": "c1e7181cbb8e808995c879a66fcc5dcc"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.media3",
+          "module": "media3-datasource-okhttp",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.brotli",
+          "module": "dec",
+          "version": {
+            "requires": "0.1.2"
+          }
+        },
+        {
+          "group": "androidx.annotation",
+          "module": "annotation",
+          "version": {
+            "requires": "1.6.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-common",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-datasource",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "com.squareup.okhttp3",
+          "module": "okhttp",
+          "version": {
+            "requires": "4.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-ui-danmaku-1.11.0.aar",
+          "url": "media3-ui-danmaku-1.11.0.aar",
+          "size": 116695,
+          "sha512": "1cd441c4e756a3bff2b5c1d342b9e06556aaa09ccf226149b715e8fdb828b9953852bffaca2c78c6345501a19764b2847329d692df080f19b6728a8a710d58d3",
+          "sha256": "43ca22377b8915695ec71a02accdd227e7ea77a6abc9edbd5eb69e2a3728b252",
+          "sha1": "0ba933d0ecd7fa24fd3f7222f37f77e0ec3129fa",
+          "md5": "c1e7181cbb8e808995c879a66fcc5dcc"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "media3-ui-danmaku-1.11.0-sources.jar",
+          "url": "media3-ui-danmaku-1.11.0-sources.jar",
+          "size": 66981,
+          "sha512": "f26b7365efd84a34a0435078dc50f3fbfbdb4b0637749d0411270626600ff8295a2f0652d77149fc9402a58015b7830509855a251676cb8d5cb551c3cc0e8e93",
+          "sha256": "7196f2c871d56d0161262710f2a90d41284b002a668d0fe3fa7e6fa600f02512",
+          "sha1": "deb7bf9c9953e2a8bec8173bdeb018299782a002",
+          "md5": "2ab161abad8a766e3d5f029e389d95a5"
+        }
+      ]
+    }
+  ]
+}

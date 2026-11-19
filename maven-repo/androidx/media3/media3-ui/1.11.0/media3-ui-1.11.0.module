@@ -1,0 +1,138 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "androidx.media3",
+    "module": "media3-ui",
+    "version": "1.11.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.1.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.media3",
+          "module": "media3-common",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-ui-danmaku",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-ui-1.11.0.aar",
+          "url": "media3-ui-1.11.0.aar",
+          "size": 369310,
+          "sha512": "228f236dfc135eae2a1542472329168ca5f034d84784aa3b131840ebcdd44c24a512e96f199db7e55e5d0ccfbf8ea0e2b746fcc531b717783f677ac147912875",
+          "sha256": "da5b513a10aa6400703cb2d692ddb8b1c5a970aa31a47278fe8a38b6497dfae9",
+          "sha1": "ebb668fa325e26afceda668a0a4e3ba1d12e82ab",
+          "md5": "9dc225a33937fbd410b5ef7ca89fc68e"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.annotation",
+          "module": "annotation",
+          "version": {
+            "requires": "1.6.0"
+          }
+        },
+        {
+          "group": "androidx.recyclerview",
+          "module": "recyclerview",
+          "version": {
+            "requires": "1.3.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-common",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-ui-danmaku",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-ui-1.11.0.aar",
+          "url": "media3-ui-1.11.0.aar",
+          "size": 369310,
+          "sha512": "228f236dfc135eae2a1542472329168ca5f034d84784aa3b131840ebcdd44c24a512e96f199db7e55e5d0ccfbf8ea0e2b746fcc531b717783f677ac147912875",
+          "sha256": "da5b513a10aa6400703cb2d692ddb8b1c5a970aa31a47278fe8a38b6497dfae9",
+          "sha1": "ebb668fa325e26afceda668a0a4e3ba1d12e82ab",
+          "md5": "9dc225a33937fbd410b5ef7ca89fc68e"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "media3-ui-1.11.0-sources.jar",
+          "url": "media3-ui-1.11.0-sources.jar",
+          "size": 135891,
+          "sha512": "87a5a69791c67a767967e18b1734233b5a336f6c3118f7406b68089f95d4a458ad0c9b8772fc91150d14aabec2ab68bb97033f634869d98f3e6fba3fa8ecbf57",
+          "sha256": "ee6c8a58a91f585685016e13703945ecf865af36ba1e4998b0b71bb295d41a71",
+          "sha1": "7d331dd026a8d36520939ab98ebf731676591d6c",
+          "md5": "fe6f9a6267107085ef9689019d085d23"
+        }
+      ]
+    }
+  ]
+}
