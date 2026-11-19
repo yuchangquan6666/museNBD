@@ -1,0 +1,78 @@
+# TEMPORARY probe — NBD route A evidence only (delete after use).
+# Purpose: print the ACTUAL resolved androidx.annotation version on
+# :media3-common:debugCompileClasspath and why it was selected.
+# CI run 44608759632 fails with only `androidx.annotation.RequiresOptIn`
+# missing (6 errors); every other androidx.annotation symbol resolves.
+# Local tree has no force/strictly/platform for annotation, so the
+# downgrade (if any) must be proven from the CI-side resolution.
+# This workflow is NOT part of the product: remove it in the fix commit.
+name: Probe annotation resolution (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deptree:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install SDK platform and build-tools (per base config)
+        run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+
+      - name: Write minimal local.properties (sdk.dir + dummy signing)
+        # app/build.gradle reads local.properties at CONFIGURATION time
+        # (withInputStream) and evaluates signingConfigs.release eagerly, so
+        # the file must exist and storeFile/keyAlias/storePassword must be
+        # non-null. Dummy values are fine: this probe never signs anything
+        # (it only runs the dependencies task). No secret is used here.
+        run: |
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "storeFile=$GITHUB_WORKSPACE/dummy.p12"
+            echo "keyAlias=dummy"
+            echo "storePassword=dummy"
+          } > local.properties
+          ls -l local.properties
+
+      - name: Dependency tree + insight for androidx.annotation
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew :media3-common:dependencies --configuration debugCompileClasspath --console=plain 2>&1 | tee deptree-compile.log
+          echo "===== annotation lines in compile tree ====="
+          grep -i "androidx.annotation" deptree-compile.log || echo "(no androidx.annotation line in tree)"
+          echo "===== dependencyInsight ====="
+          ./gradlew :media3-common:dependencyInsight --dependency androidx.annotation --configuration debugCompileClasspath --console=plain 2>&1 | tee insight.log
+          echo "===== catalog annotation entries (as checked out) ====="
+          grep -n "annotation" gradle/libs.versions.toml
+          echo "===== fork catalog annotation entries (for reference) ====="
+          grep -n "annotation" media3-fork/gradle/libs.versions.toml 2>/dev/null || echo "(fork libs.versions.toml not in sparse checkout)"
+
+      - name: Upload probe logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deptree-probe-logs
+          path: |
+            deptree-compile.log
+            insight.log
+          if-no-files-found: error
