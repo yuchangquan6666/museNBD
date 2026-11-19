@@ -6,7 +6,20 @@ targetSdk = "37"
 compileSdk = "37"
 buildTools = "37.0.0"
 
-annotation = "1.11.0"
+# NBD route A — PINNED to 1.6.0, do NOT raise to 1.8.0+ (CI run 44608759632):
+# the KMP-era androidx.annotation no longer ships RequiresOptIn anywhere —
+# verified by jar: annotation-jvm-1.11.0.jar has 77 classes, 0 RequiresOptIn
+# (same for 1.9.1: 75 classes, 0 hits), and androidx-main source has no
+# RequiresOptIn in commonMain/jvmMain/nonJvmMain — while every other symbol
+# resolves, so :media3-common fails with exactly 6 errors
+# (UnstableApi/ExperimentalApi). 1.6.0 is the version FongMi/media @3c2cbe8
+# itself builds against (fork gradle/libs.versions.toml:
+# androidxAnnotationVersion = "1.6.0"), pre-KMP plain jar, RequiresOptIn
+# present. This catalog entry is consumed ONLY by the 6 media3 wiring files'
+# `implementation libs.annotation` (no other module declares it); the app's
+# annotation still resolves from its own transitives, and app/catvod sources
+# use no RequiresOptIn.
+annotation = "1.6.0"
 appcompat = "1.8.0"
 biometric = "1.1.0"
 desugar = "2.1.5"
