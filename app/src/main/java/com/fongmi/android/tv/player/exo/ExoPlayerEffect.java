@@ -89,6 +89,8 @@ public final class ExoPlayerEffect implements PlayerEffect {
     @Override
     public int getAudioEffectError() {
         return switch (player.getAudioProcessingSupport()) {
+            // T4-3 移植：UNAVAILABLE（值 0）不是不支持，返 0（上游 5.8.9／BD 61.0 同款）
+            case ExoPlayer.AUDIO_PROCESSING_UNAVAILABLE -> 0;
             case ExoPlayer.AUDIO_PROCESSING_SUPPORTED -> audioEffectFailed ? R.string.error_audio_effect_apply : 0;
             case ExoPlayer.AUDIO_PROCESSING_UNSUPPORTED_PASSTHROUGH -> R.string.error_audio_effect_passthrough;
             default -> R.string.error_audio_effect_unsupported;
