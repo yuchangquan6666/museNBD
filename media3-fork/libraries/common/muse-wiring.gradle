@@ -44,6 +44,11 @@ dependencies {
     // NOTE: the fork also declares api(libs.androidx.annotation.experimental)
     // here, but no main source in any of the 6 modules imports
     // androidx.annotation.experimental, so it is dropped.
+    // implementation androidx.annotation (fork common kts:47): the main
+    // sources import Nullable/IntDef/RestrictTo/... throughout; without it
+    // :media3-common:compileDebugJavaWithJavac fails with 300 errors.
+    // (CI run 44607659855; the other 5 modules already declared it.)
+    implementation libs.annotation
     compileOnly libs.jsr305
     compileOnly libs.errorprone.annotations
     compileOnly libs.checkerframework.qual
