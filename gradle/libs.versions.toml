@@ -61,20 +61,11 @@ textdrawable = "1.0.3"
 zxingAndroidEmbedded = "4.3.0"
 zxingCore = "3.5.4"
 
-# NBD route A — fork media3 source modules (FongMi/media @3c2cbe8): versions
-# taken from the fork's own catalog (gradle/libs.versions.toml @3c2cbe8).
+# NBD route B — fork media3 is eaten as published Maven artifacts
+# (maven-repo/), so the host no longer compiles fork source and no longer
+# needs the fork's compileOnly annotation libs. exifinterface stays: it is
+# a runtime dep of the fork datasource/exoplayer POMs (1.3.6, same version).
 exifinterface = "1.3.6"
-jsr305 = "3.0.2"
-errorproneAnnotations = "2.15.0"
-checkerframeworkQual = "3.13.0"
-kotlinAnnotationsJvm = "1.9.0"
-j2objcAnnotations = "2.8"
-animalSnifferAnnotations = "1.21"
-
-# RequiresOptIn lives in annotation-experimental, not in the main annotation
-# artifact (see annotation pin note above). Fork version (FongMi/media @3c2cbe8
-# gradle/libs.versions.toml: androidxAnnotationExperimentalVersion = "1.3.1").
-annotationExperimental = "1.3.1"
 
 [libraries]
 annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
@@ -98,6 +89,7 @@ media3-exoplayer-rtsp = { group = "androidx.media3", name = "media3-exoplayer-rt
 media3-extractor = { group = "androidx.media3", name = "media3-extractor", version.ref = "media3" }
 media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
+media3-ui-danmaku = { group = "androidx.media3", name = "media3-ui-danmaku", version.ref = "media3" }
 palette = { group = "androidx.palette", name = "palette", version.ref = "palette" }
 preference = { group = "androidx.preference", name = "preference", version.ref = "preference" }
 recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
@@ -149,18 +141,14 @@ textdrawable = { group = "com.github.jahirfiquitiva", name = "TextDrawable", ver
 zxing-android-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxingAndroidEmbedded" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 
-# NBD route A — fork media3 source modules: exifinterface is used by the fork
-# exoplayer module (DefaultDownloadIndex / DownloadManager); the 6 annotation
-# libs are compileOnly deps that media3's configureCommonConfig adds to every
-# module (they satisfy javac when it parses Guava etc., and are not bundled).
+# NBD route B: exifinterface stays (runtime dep of the fork datasource /
+# exoplayer POMs, 1.3.6). The 6 compileOnly annotation libs and
+# annotation-experimental were only needed to compile fork source modules
+# (route A); the host build no longer compiles them, so the entries are
+# deleted. RequiresOptIn still lives in annotation-experimental, not in
+# the main annotation artifact — that was a route-A compile need only;
+# the published fork AARs were already compiled against it.
 exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
-jsr305 = { group = "com.google.code.findbugs", name = "jsr305", version.ref = "jsr305" }
-errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_annotations", version.ref = "errorproneAnnotations" }
-checkerframework-qual = { group = "org.checkerframework", name = "checker-qual", version.ref = "checkerframeworkQual" }
-kotlin-annotations-jvm = { group = "org.jetbrains.kotlin", name = "kotlin-annotations-jvm", version.ref = "kotlinAnnotationsJvm" }
-j2objc-annotations = { group = "com.google.j2objc", name = "j2objc-annotations", version.ref = "j2objcAnnotations" }
-animal-sniffer-annotations = { group = "org.codehaus.mojo", name = "animal-sniffer-annotations", version.ref = "animalSnifferAnnotations" }
-annotation-experimental = { group = "androidx.annotation", name = "annotation-experimental", version.ref = "annotationExperimental" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

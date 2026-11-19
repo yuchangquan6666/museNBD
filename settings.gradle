@@ -13,6 +13,16 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // NBD route B — fork media3 as published Maven artifacts
+        // (FongMi/media @3c2cbe8, 6 modules in maven-repo/, see
+        // maven-repo/README.md): the local repo is FIRST so the 6 fork
+        // artifacts (androidx.media3:media3-{common,container,datasource,
+        // extractor,ui,ui-danmaku}:1.11.0) win over Google Maven stock
+        // of the same GAV; anything not in maven-repo/ falls through to
+        // google()/mavenCentral() (database/decoder/session/dash/hls/
+        // rtsp/datasource-okhttp/effect stay stock). flatDir and jitpack
+        // stay in place; FAIL_ON_PROJECT_REPOS unchanged.
+        maven { url = uri("$rootDir/maven-repo") }
         mavenCentral()
         google()
         flatDir { dirs "$rootDir/app/libs" }
@@ -26,36 +36,4 @@ include ':chaquo'
 include ':nodejs'
 include ':quickjs'
 include ':thunder'
-// NBD route A — fork media3 as source modules (FongMi/media @3c2cbe8, see
-// BUILD_NBD_TRACKNAME.md §1): the fork's own build.gradle.kts files are not
-// used (they apply the media repo's build-logic plugins and :lib-* module
-// names, which do not exist in this host build); host-side wiring lives in
-// each module's muse-wiring.gradle (content identical to the former
-// gradle/media3-fork/*.gradle). Relocated, not rewritten: Gradle 9 removed
-// ProjectDescriptor.setBuildFile, so a build file outside the project dir
-// can no longer be pointed at — buildFileName (a file inside the project
-// dir) is the only supported hook. The fork's build.gradle.kts files stay
-// in place untouched and unread; only the new muse-wiring.gradle is the
-// module build file. ui-danmaku is the 6th supporting module: PlayerView
-// imports it and the old fork ui AAR embedded its classes, so ui cannot
-// compile without it. Substitution rules (stock coordinate -> project) live
-// in the root build.gradle.
-include ':media3-common'
-project(':media3-common').projectDir = file('media3-fork/libraries/common')
-project(':media3-common').buildFileName = 'muse-wiring.gradle'
-include ':media3-container'
-project(':media3-container').projectDir = file('media3-fork/libraries/container')
-project(':media3-container').buildFileName = 'muse-wiring.gradle'
-include ':media3-exoplayer'
-project(':media3-exoplayer').projectDir = file('media3-fork/libraries/exoplayer')
-project(':media3-exoplayer').buildFileName = 'muse-wiring.gradle'
-include ':media3-extractor'
-project(':media3-extractor').projectDir = file('media3-fork/libraries/extractor')
-project(':media3-extractor').buildFileName = 'muse-wiring.gradle'
-include ':media3-ui'
-project(':media3-ui').projectDir = file('media3-fork/libraries/ui')
-project(':media3-ui').buildFileName = 'muse-wiring.gradle'
-include ':media3-ui-danmaku'
-project(':media3-ui-danmaku').projectDir = file('media3-fork/libraries/ui_danmaku')
-project(':media3-ui-danmaku').buildFileName = 'muse-wiring.gradle'
 rootProject.name = "TV"

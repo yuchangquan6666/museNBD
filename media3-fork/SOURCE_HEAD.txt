@@ -1,5 +1,0 @@
-FongMi/media @ 3c2cbe8ac742c2fe15eff52f03eeb3b1b648848d
-Preserve TTML layout, spacing, and proportional regions (2026-08-12)
-Sparse checkout: libraries/common, libraries/container, libraries/exoplayer, libraries/extractor, libraries/ui, libraries/ui_danmaku
-Fetched 2026-11-20 by sparse clone --filter=blob:none (route A, NBD trackname).
-Nested .git removed after verification so the host repo tracks these as plain files.
