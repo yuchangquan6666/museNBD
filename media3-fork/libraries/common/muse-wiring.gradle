@@ -41,9 +41,14 @@ dependencies {
     }
     // compileOnly annotation libs (media3 configureCommonConfig): satisfy
     // javac when it parses Guava etc.; not bundled in the release.
-    // NOTE: the fork also declares api(libs.androidx.annotation.experimental)
-    // here, but no main source in any of the 6 modules imports
-    // androidx.annotation.experimental, so it is dropped.
+    // Fork common kts:46: api(libs.androidx.annotation.experimental).
+    // RequiresOptIn is in the annotation-experimental artifact (same package
+    // androidx.annotation, different artifact) — UnstableApi.java:24/:67 and
+    // ExperimentalApi.java:24/:43 import it; without this line
+    // :media3-common:compileDebugJavaWithJavac fails with exactly 6 errors
+    // (CI runs 44608759632 / 44612934750). Only common declares it (fork
+    // kts:46); the other 5 modules do not use RequiresOptIn.
+    api libs.annotation.experimental
     // implementation androidx.annotation (fork common kts:47): the main
     // sources import Nullable/IntDef/RestrictTo/... throughout; without it
     // :media3-common:compileDebugJavaWithJavac fails with 300 errors.
