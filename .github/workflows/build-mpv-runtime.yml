@@ -117,8 +117,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'EOF'
-          import sys
-          p = "$RUNNER_TEMP/media3-src/build-logic/src/main/kotlin/androidx/media3/buildlogic/aarTypeWorkaround.kt"
+          import os, sys
+          p = os.path.join(os.environ["RUNNER_TEMP"], "media3-src/build-logic/src/main/kotlin/androidx/media3/buildlogic/aarTypeWorkaround.kt")
           src = open(p, encoding="utf-8").read()
           adds = [
               '"com.googlecode.juniversalchardet:juniversalchardet",',
