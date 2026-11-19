@@ -100,6 +100,48 @@ jobs:
           echo "fork HEAD=$HEAD_SHA (want $FORK_SHA)"
           test "$HEAD_SHA" = "$FORK_SHA" || { echo "FATAL: fork HEAD is not the pinned SHA; refusing to publish"; exit 1; }
 
+      - name: Patch fork publish allowlist (smbj / juniversalchardet / brotli)
+        # Fork build-logic aarTypeWorkaround.kt has a hardcoded JAR/AAR
+        # allowlist for POM generation (upstream androidx/media never had
+        # these deps, so they are in neither list). Without the patch,
+        # :lib-datasource:generatePomFileForReleasePublication fails with
+        # "com.hierynomus:smbj is not on the JAR or AAR list" (publish run
+        # 44627015267; common/container published fine before it failed).
+        # The same gap would hit extractor next (juniversalchardet) and
+        # ui-danmaku (brotli-dec), so all three are added in one patch.
+        # All three ship as plain JARs (no AAR), so they belong in the
+        # jarOnly list: the patch only lets POM generation pass — it does
+        # not change any published AAR bytecode or POM dependency versions.
+        # The patch applies to the throwaway $RUNNER_TEMP clone only; the
+        # fork sources in this repo (media3-fork/) are untouched.
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          import sys
+          p = "$RUNNER_TEMP/media3-src/build-logic/src/main/kotlin/androidx/media3/buildlogic/aarTypeWorkaround.kt"
+          src = open(p, encoding="utf-8").read()
+          adds = [
+              '"com.googlecode.juniversalchardet:juniversalchardet",',
+              '"com.hierynomus:smbj",',
+              '"org.brotli:dec",',
+          ]
+          for a in adds:
+              assert src.count(a) == 0, f"already present: {a}"
+          # keep-sorted anchors (the list is // go/keep-sorted):
+          # juniversalchardet after com.google.truth, smbj after it,
+          # org.brotli:dec before org.chromium.net:cronet-api.
+          anchor1 = '      "com.google.truth:truth",\n'
+          anchor2 = '      "org.chromium.net:cronet-api",\n'
+          assert src.count(anchor1) == 1 and src.count(anchor2) == 1, "anchor not found exactly once"
+          src = src.replace(anchor1, anchor1 +
+              '      "com.googlecode.juniversalchardet:juniversalchardet",\n' +
+              '      "com.hierynomus:smbj",\n', 1)
+          src = src.replace(anchor2, '      "org.brotli:dec",\n' + anchor2, 1)
+          open(p, "w", encoding="utf-8").write(src)
+          print("patched aarTypeWorkaround.kt with 3 jarOnly entries")
+          EOF
+          grep -n "smbj\|juniversalchardet\|brotli:dec" "$RUNNER_TEMP/media3-src/build-logic/src/main/kotlin/androidx/media3/buildlogic/aarTypeWorkaround.kt"
+
       - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
