@@ -42,11 +42,11 @@
         {
           "name": "media3-extractor-1.11.0.aar",
           "url": "media3-extractor-1.11.0.aar",
-          "size": 1099488,
-          "sha512": "a90164fe44ff71cc773d83bc35df88d73f9db355762bcf6481bf3805e98e12c6b3597ab47623826cdfc502e4442868666bb324b6817d84f062e587b1e7fd6169",
-          "sha256": "9f5d306cabf3118ae26417c02870200dd245da853f980cdc8d51b27db34accd9",
-          "sha1": "88b0fe1709afdbd5c539d00e76f92a7d2f4334be",
-          "md5": "4bcc8a8412cac78cffd64c4b4d0d8ef4"
+          "size": 1098408,
+          "sha512": "1ba9edafeaf107202a9856bd721c678a9127bad3e7a87751daf8c332b72990bd0c5860d17368d6dd4d710082c4f304e52da62c1c30ad8b1922339ad13c67db33",
+          "sha256": "b492bd044f6078b69aa92061b4414908a640c85a37436dbc325eb9921e459fbb",
+          "sha1": "8b48b25733a2241ecd07f78b7b231faa5be215e3",
+          "md5": "7f0aaec7a387347271690b670fc3ed4b"
         }
       ]
     },
@@ -99,11 +99,11 @@
         {
           "name": "media3-extractor-1.11.0.aar",
           "url": "media3-extractor-1.11.0.aar",
-          "size": 1099488,
-          "sha512": "a90164fe44ff71cc773d83bc35df88d73f9db355762bcf6481bf3805e98e12c6b3597ab47623826cdfc502e4442868666bb324b6817d84f062e587b1e7fd6169",
-          "sha256": "9f5d306cabf3118ae26417c02870200dd245da853f980cdc8d51b27db34accd9",
-          "sha1": "88b0fe1709afdbd5c539d00e76f92a7d2f4334be",
-          "md5": "4bcc8a8412cac78cffd64c4b4d0d8ef4"
+          "size": 1098408,
+          "sha512": "1ba9edafeaf107202a9856bd721c678a9127bad3e7a87751daf8c332b72990bd0c5860d17368d6dd4d710082c4f304e52da62c1c30ad8b1922339ad13c67db33",
+          "sha256": "b492bd044f6078b69aa92061b4414908a640c85a37436dbc325eb9921e459fbb",
+          "sha1": "8b48b25733a2241ecd07f78b7b231faa5be215e3",
+          "md5": "7f0aaec7a387347271690b670fc3ed4b"
         }
       ]
     },
