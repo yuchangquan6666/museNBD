@@ -51,13 +51,87 @@ on:
         required: false
         default: ''
         type: string
+      probe_deps:
+        description: 'TEMPORARY probe: print resolved androidx.annotation version for :media3-common and exit; skips the build (delete after use)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   # contents: write 只为建 draft release 并上传资产（D-CI5）；构建不写仓。
   contents: write
 
 jobs:
+  probe-deps:
+    # TEMPORARY probe (NBD route A evidence): CI run 44608759632 fails with
+    # only `androidx.annotation.RequiresOptIn` missing (6 errors); every other
+    # androidx.annotation symbol resolves. Local tree has no force/strictly/
+    # platform for annotation, so the downgrade (if any) must be proven from
+    # the CI-side resolution. Runs ONLY when dispatched with probe_deps=true;
+    # the build job is skipped then. Delete this job + input after use.
+    if: ${{ inputs.probe_deps }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install SDK platform and build-tools (per base config)
+        run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+
+      - name: Write minimal local.properties (sdk.dir + dummy signing)
+        # app/build.gradle reads local.properties at CONFIGURATION time and
+        # evaluates signingConfigs.release eagerly; dummy values are fine,
+        # this probe never signs anything. No secret is used here.
+        run: |
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "storeFile=$GITHUB_WORKSPACE/dummy.p12"
+            echo "keyAlias=dummy"
+            echo "storePassword=dummy"
+          } > local.properties
+          ls -l local.properties
+
+      - name: Dependency tree + insight for androidx.annotation
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew :media3-common:dependencies --configuration debugCompileClasspath --console=plain 2>&1 | tee deptree-compile.log
+          echo "===== annotation lines in compile tree ====="
+          grep -i "androidx.annotation" deptree-compile.log || echo "(no androidx.annotation line in tree)"
+          echo "===== dependencyInsight ====="
+          ./gradlew :media3-common:dependencyInsight --dependency androidx.annotation --configuration debugCompileClasspath --console=plain 2>&1 | tee insight.log
+          echo "===== catalog annotation entries (as checked out) ====="
+          grep -n "annotation" gradle/libs.versions.toml
+          echo "===== fork catalog annotation entries (for reference) ====="
+          grep -n "annotation" media3-fork/gradle/libs.versions.toml 2>/dev/null || echo "(fork libs.versions.toml not in sparse checkout)"
+
+      - name: Upload probe logs
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: deptree-probe-logs
+          path: |
+            deptree-compile.log
+            insight.log
+          if-no-files-found: error
+
   build-mpv-runtime:
+    if: ${{ !inputs.probe_deps }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
