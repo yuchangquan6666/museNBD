@@ -112,8 +112,11 @@ jobs:
           packages: platform-tools
 
       - name: Install SDK platform/build-tools for fork (compileSdk 36)
+        # NOTE: no `pipefail` here on purpose — `yes | sdkmanager --licenses`
+        # kills `yes` with SIGPIPE once sdkmanager exits, and pipefail would
+        # turn that into a step failure (publish run 44626621402).
         run: |
-          set -euo pipefail
+          set -eu
           SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
           echo "SDKMANAGER=$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null
