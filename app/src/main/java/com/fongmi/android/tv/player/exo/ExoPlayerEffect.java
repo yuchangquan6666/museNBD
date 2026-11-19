@@ -32,8 +32,10 @@ public final class ExoPlayerEffect implements PlayerEffect {
     }
 
     public AudioProcessor getAudioProcessor() {
-        // fork 的 AudioEffectProcessor 未实现任何 flush() 重载，进 DefaultAudioSink 音频链首个 buffer 即崩；音频不经过它，真均衡器在会话级，返回 null 让 buildAudioSink 跳过 setAudioProcessors
-        return null;
+        // 根治版：不再返回 null。音频链改走自家 MuseAudioEffectProcessor（继承
+        // BaseAudioProcessor，两个 final flush() 在位），fork 的 AudioEffectProcessor
+        // 缺 flush() 会崩的问题已绕过；真均衡器仍在会话级 AudioEqualizerController。
+        return audioEffectController.getProcessor();
     }
 
     public void setPlayer(ExoPlayer player) {

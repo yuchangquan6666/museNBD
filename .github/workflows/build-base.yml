@@ -13,8 +13,8 @@
 name: Build base (mobile debug)
 
 on:
-  push:
-    branches: [main]
+  # 2026-11-19：只手动触发（workflow_dispatch-only）。push 到 main 即跑一次烧一次
+  # 免费分钟；muse-build 同款做法。分支构建一律手动 gh workflow run 触发。
   workflow_dispatch:
 
 permissions:
@@ -95,6 +95,39 @@ jobs:
           chmod +x gradlew
           set -o pipefail
           ./gradlew assembleMobileDebug --stacktrace --console=plain 2>&1 | tee build-base.log
+
+      - name: DEX gate - no duplicate type_ids
+        # 2026-11-19：交付前 DEX 校验（muse-build 手册规矩）。逐个 classes*.dex
+        # 读 type_ids 表，descriptor_idx 重复即 FAIL 拦下，不许进签名/上传。
+        # 认构建以 head_sha 为准，不以 run 编号连续性为准（run 号会被吃掉跳号）。
+        if: success()
+        run: |
+          echo "head_sha=$GITHUB_SHA"
+          python3 - <<'EOF'
+          import glob, struct, sys, zipfile
+          apks = sorted(glob.glob('app/build/outputs/apk/mobile/debug/*.apk'))
+          assert apks, 'no APK produced'
+          fail = False
+          for apk in apks:
+              with zipfile.ZipFile(apk) as z:
+                  dexes = [n for n in z.namelist() if n.startswith('classes') and n.endswith('.dex')]
+                  assert dexes, f'{apk}: no classes*.dex'
+                  for name in dexes:
+                      data = z.read(name)
+                      assert data[:4] == b'dex\n', f'{name}: bad magic'
+                      (type_ids_size,) = struct.unpack_from('<I', data, 0x40)
+                      (type_ids_off,) = struct.unpack_from('<I', data, 0x44)
+                      seen, dup = set(), 0
+                      for i in range(type_ids_size):
+                          (d,) = struct.unpack_from('<I', data, type_ids_off + 4 * i)
+                          if d in seen:
+                              dup += 1
+                          seen.add(d)
+                      print(f'{apk}:{name}: type_ids={type_ids_size} duplicates={dup}')
+                      if dup:
+                          fail = True
+          sys.exit(1 if fail else 0)
+          EOF
 
       - name: Summarize outputs
         if: always()
