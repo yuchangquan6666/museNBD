@@ -1,5 +1,7 @@
 package com.fongmi.android.tv.playback.vod;
 
+import android.util.Log;
+
 import androidx.media3.common.C;
 import androidx.media3.common.MediaMetadata;
 
@@ -28,6 +30,10 @@ public class VodPlaybackController {
 
     private static final String PUSH_PREFIX = "push://";
     private static final String SEARCH_PREFIX = "msearch:";
+    // R5：过期 onError 短路门窗口（ms）。门只拦“在播且 3s 内位置前进过”的
+    // onError；3s 盖住 1s tick 的抖动。2s 为同一 key 二次放行的最小间隔。
+    private static final long PLAY_ERROR_BLOCK_WINDOW_MS = 3000;
+    private static final long PLAY_ERROR_BLOCK_RETRY_MS = 2000;
 
     private final VodPlaybackHost host;
     private final VodDataSource dataSource;
@@ -38,6 +44,13 @@ public class VodPlaybackController {
     private History lastHistory;
     private SkipSegment activeSkip;
     private boolean manualEndingTriggered;
+    // R5：位置前进供给。lastPositionMs 上一次 tick 的位置；lastAdvanceAtMs
+    // 位置最近一次前进的时刻（Clock 回调传入的 time）。
+    private long lastPositionMs = C.TIME_UNSET;
+    private long lastAdvanceAtMs = 0;
+    // R5：二次放行。门拦下一次 onError 时记下当时播放的 key 与时刻。
+    private String blockedKey = null;
+    private long blockedAtMs = 0;
 
     public VodPlaybackController(VodPlaybackHost host, VodDataSource dataSource, VodPlaybackState state) {
         this.host = host;
@@ -53,6 +66,35 @@ public class VodPlaybackController {
         preloader.clear();
         state.reset();
         clearSkipState();
+        clearPlaybackErrorGate();
+    }
+
+    // R5：复位门状态。新播放请求开始与 reset() 时调用，门不得跨条目残留。
+    private void clearPlaybackErrorGate() {
+        lastPositionMs = C.TIME_UNSET;
+        lastAdvanceAtMs = 0;
+        blockedKey = null;
+        blockedAtMs = 0;
+    }
+
+    // R5：当前播放的稳定标识（key#flag#id），与复位点共用同一取法。
+    private String playingRequestKey() {
+        VodPlayRequest request = state.getPlayingRequest();
+        if (request == null) return null;
+        return request.getKey() + "#" + request.getFlag() + "#" + request.getId();
+    }
+
+    // R5：门条件。播放器在播（media3 isPlaying 语义即 playWhenReady 且
+    // state==READY）且 3s 内位置前进过 → 到达的 onError 只能是过期误报。
+    private boolean isStalePlaybackError(long now) {
+        return host.isPlayerPlaying() && now - lastAdvanceAtMs <= PLAY_ERROR_BLOCK_WINDOW_MS;
+    }
+
+    // R5：msg 只记摘要（去换行、截 80 字），不得记全量 Result。
+    private static String summarizeErrorMessage(String msg) {
+        if (msg == null) return "";
+        String summary = msg.replace('\n', ' ').replace('\r', ' ');
+        return summary.length() > 80 ? summary.substring(0, 80) : summary;
     }
 
     private void clearSkipState() {
@@ -230,6 +272,7 @@ public class VodPlaybackController {
         clearSkipState();
         state.setQuality(result);
         state.setPlayingRequest(request);
+        clearPlaybackErrorGate();
         state.setUseParse(result.isUseParse());
         state.setQualityPosition(request.getQualityPosition());
         if (request.getStartPositionMs() != C.TIME_UNSET) state.getHistory().setPosition(request.getStartPositionMs());
@@ -362,6 +405,22 @@ public class VodPlaybackController {
     }
 
     public void playbackError(String msg) {
+        long now = System.currentTimeMillis();
+        boolean stale = isStalePlaybackError(now);
+        String key = playingRequestKey();
+        if (!stale && key != null && key.equals(blockedKey) && now - blockedAtMs > PLAY_ERROR_BLOCK_RETRY_MS) {
+            // R5 二次放行：同一条播放被拦过一次，2s 后位置已停走、门已不成立，
+            // 放行走原流程；清掉拦截记录，免得旧 key 残留。
+            blockedKey = null;
+            blockedAtMs = 0;
+        } else if (stale) {
+            // R5：过期误报短路。画面在播、位置在走，任何 onError 只能是过期
+            // 定时器误报；拦整段，四项副作用一行都不调。
+            blockedKey = key;
+            blockedAtMs = now;
+            Log.i("TV-Playback", "muse_playerr_blocked stale-error-while-playing msg=" + summarizeErrorMessage(msg) + " state=playing lastAdvanceMs=" + (now - lastAdvanceAtMs));
+            return;
+        }
         preloader.clear();
         if (isResolvedPlayback()) cancelResolvedPlayback();
         host.resetPlaybackForError(msg);
@@ -481,6 +540,9 @@ public class VodPlaybackController {
     public void onTimeChanged(long time, long position, long duration) {
         VodPlayRequest request = state.getPlayingRequest();
         if (request == null) return;
+        // R5 供给：只记前进。position 回落是正常 seek，不更新也不清零。
+        if (position > lastPositionMs) lastAdvanceAtMs = time;
+        lastPositionMs = position;
         preloader.onTimeChanged();
         History history = currentHistory();
         host.setPlaybackEnding(history == null ? 0 : history.getEnding());
