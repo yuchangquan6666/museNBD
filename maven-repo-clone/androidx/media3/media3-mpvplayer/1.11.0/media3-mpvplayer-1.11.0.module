@@ -1,0 +1,76 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "androidx.media3",
+    "module": "media3-mpvplayer",
+    "version": "1.11.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.7.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-mpvplayer-1.11.0.aar",
+          "url": "media3-mpvplayer-1.11.0.aar",
+          "size": 21815438,
+          "sha512": "32709376eee361b0da9653b5249ae917643761722e948015eb6f41da87ea5e3291875804f649d46f8e86074eb1da00973a06a588679db9c2b56df13871de02bf",
+          "sha256": "1046ad1c54d45f28b7ab823d2fcb4890a748b2e060ba3ca9e089308e52368468",
+          "sha1": "cdb21740c7dd9608422d075b78e367898d3e88d8",
+          "md5": "af1a8785e315548fae8c58de1e6f2155"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-mpvplayer-1.11.0.aar",
+          "url": "media3-mpvplayer-1.11.0.aar",
+          "size": 21815438,
+          "sha512": "32709376eee361b0da9653b5249ae917643761722e948015eb6f41da87ea5e3291875804f649d46f8e86074eb1da00973a06a588679db9c2b56df13871de02bf",
+          "sha256": "1046ad1c54d45f28b7ab823d2fcb4890a748b2e060ba3ca9e089308e52368468",
+          "sha1": "cdb21740c7dd9608422d075b78e367898d3e88d8",
+          "md5": "af1a8785e315548fae8c58de1e6f2155"
+        }
+      ]
+    }
+  ]
+}
