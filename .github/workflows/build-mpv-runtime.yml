@@ -229,7 +229,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # lib-mpvplayer-release.aar 走 Git LFS：不加 lfs: true 检出的是指针文件，
+          # maven-repo-clone/ 的克隆 AAR 走 Git LFS：不加 lfs: true 检出的是指针文件，
           # Assert 步会通过（指针也是文件）但构建拿到的不是真 AAR。
           lfs: true
 
@@ -292,13 +292,14 @@ jobs:
           ls -l local.properties testkey.p12
 
       - name: Assert mpv AAR inputs present
-        # lib-*.aar 被 .gitignore 排除在仓外（上游 git-ignored 外部输入）。
-        # G7 run 已证实分支上有 AAR，但缺失即在 VerifyMpvNativeTask／
-        # PrepareRuntimeTask 处失败；此处先断言，早失败、早定位。
+        # B 波后：MPV 输入改为 maven-repo-clone/ 的克隆 AAR（走 Git LFS，
+        # 须 lfs: true 检出真文件）；ffmpeg AAR 仍在 app/libs/。
+        # 缺失即在 VerifyMpvNativeTask／PrepareRuntimeTask 处失败；
+        # 此处先断言，早失败、早定位。
         run: |
           set -euo pipefail
-          ls -l app/libs/lib-mpvplayer-release.aar app/libs/lib-decoder-ffmpeg-release.aar
-          test -f app/libs/lib-mpvplayer-release.aar
+          ls -l maven-repo-clone/androidx/media3/media3-mpvplayer/1.11.0/media3-mpvplayer-1.11.0.aar app/libs/lib-decoder-ffmpeg-release.aar
+          test -f maven-repo-clone/androidx/media3/media3-mpvplayer/1.11.0/media3-mpvplayer-1.11.0.aar
           test -f app/libs/lib-decoder-ffmpeg-release.aar
           echo "mpv AAR inputs present"
 

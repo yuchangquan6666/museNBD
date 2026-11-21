@@ -9,6 +9,12 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // B 波 A1：克隆 AAR 坐标 androidx.media3:media3-mpvplayer:1.11.0 只在此仓有
+        //（上游 Maven Central 无此 artifact）；须在首位。chaquo/runtime/ 是独立构建
+        //（自有 settings.gradle），根仓与 runtime/ 仓声明覆盖不到这里。
+        maven { url = uri("$rootDir/../../maven-repo-clone") }
+        // 注意顺序：mavenCentral() 在 google() 之前（与根 settings.gradle 同款）。
+        // 本地沙箱经代理访问 dl.google.com 会报 PKIX 校验失败；CI 在线直连不受影响。
         mavenCentral()
         google()
     }

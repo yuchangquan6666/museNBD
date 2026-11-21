@@ -84,7 +84,8 @@
 - 外部 AAR 与 NDK 的关系（边界）：
   - mpv／ffmpeg AAR 是外部输入，不是 NDK 现场编出来的：
     `app/build.gradle` 的 `VerifyMpvNativeTask` 要求
-    `app/libs/lib-mpvplayer-release.aar` 与 `app/libs/lib-decoder-ffmpeg-release.aar`，
+    克隆 AAR（`maven-repo-clone/androidx/media3/media3-mpvplayer/1.11.0/media3-mpvplayer-1.11.0.aar`）
+    与 `app/libs/lib-decoder-ffmpeg-release.aar`（B 波后旧 app/libs MPV 件已删），
     但 tarball 的 `app/libs/` 只有 `hook-release.aar` 与 `tvbus-release.aar`，
     两个 mpv／ffmpeg AAR 均不在仓库内（git-ignored，来自上游作者本地另一棵
     “Media source tree”，调查 §3.4）。云端构建须另行解决其来源

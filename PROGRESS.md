@@ -52,7 +52,7 @@
 |---|---|---|
 | 六项决定落库 | ✅ 已落库 | REFACTOR_PLAN.md 追加“P1 已定”一节；P1 出口口径已按新定位改写 |
 | P1 骨架施工 | 🚧 进行中 | 分支 p1-skeleton（包名 com.muse.android.NBD、版号 1.0.0.0／vc1、Python 3.11、新 key 签名配置骨架、非 mpv 模块先行） |
-| AAR 门 | ⏳ 待上游 | 需 lib-mpvplayer-release.aar 及同系本地 AAR（双 ABI：arm64-v8a＋armeabi-v7a，真实 ELF，libmpv.so／libplayer.so 依赖统一 libffmpeg.so）；请求草稿已备、待用户发出 |
+| AAR 门 | ⏳ 待上游 | B 波后旧 app/libs MPV 件已删，MPV 输入改为 maven-repo-clone/ 克隆 AAR（双 ABI，libmpv.so／libplayer.so／libc++_shared.so 逐字节与旧件一致）；ffmpeg 仍由 lib-decoder-ffmpeg-release.aar 供给 |
 | 新 key 生成 | ⏳ 待用户 | keytool 命令见分支内 P1-SKELETON-NOTES.md；key 本体与口令由用户生成、不进库 |
 
 尚需用户做的事：① 向 FongMi 上游作者发出 AAR 请求（草稿在主控处）；② 生成新独立 key 并按 P1-SKELETON-NOTES.md 配置到位。两项齐备后骨架包方可完整出包；此前的骨架进展均不依赖这两项。

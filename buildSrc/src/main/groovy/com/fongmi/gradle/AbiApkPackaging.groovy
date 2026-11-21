@@ -46,8 +46,23 @@ class AbiApkPackaging {
     private static void configureNativeLibraries(Project project, def variant, List<String> abis) {
         variant.packaging.jniLibs.excludes.addAll((THUNDER_LIBRARIES + MPV_LIBRARIES + [RUNTIME_PROFILES.nodejs.library, RUNTIME_PROFILES.quickjs.library]).collect { "**/${it}".toString() })
         variant.packaging.jniLibs.keepDebugSymbols.add('**/libc++_shared.so')
+        // B 波 A1：mpvArchive 改指 Maven 解析出的克隆 AAR（与 ①②③ 同坐标
+        // androidx.media3:media3-mpvplayer:1.11.0、同一仓库，同一缓存文件）。
+        // 字面坐标：buildSrc 内取 version catalog 须经 VersionCatalogsExtension，
+        // 版本唯一来源仍是 gradle/libs.versions.toml 的 media3 = "1.11.0"，改版本须两处同改。
+        // 配置只建一次（本方法每 variant 调一次，须 findByName 守卫）。
+        def mpvClone = project.configurations.findByName('mpvCloneArchive')
+        if (mpvClone == null) {
+            mpvClone = project.configurations.create('mpvCloneArchive') { c ->
+                c.canBeConsumed = false
+                c.canBeResolved = true
+                c.transitive = false
+            }
+            project.dependencies.add('mpvCloneArchive', 'androidx.media3:media3-mpvplayer:1.11.0')
+        }
+        def mpvCloneAar = project.layout.file(mpvClone.elements.map { it.first().asFile })
         def validation = project.tasks.register("verify${variant.name.capitalize()}MpvNative", VerifyMpvNativeTask) { task ->
-            task.mpvArchive.set(project.layout.projectDirectory.file('libs/lib-mpvplayer-release.aar'))
+            task.mpvArchive.set(mpvCloneAar)
             task.ffmpegArchive.set(project.layout.projectDirectory.file('libs/lib-decoder-ffmpeg-release.aar'))
             task.abis.set(abis)
         }

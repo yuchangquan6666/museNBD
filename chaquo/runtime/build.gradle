@@ -30,6 +30,25 @@ if (!patchelfPath.isEmpty()) {
     if (patchelf == null) throw new GradleException('Python runtime packaging requires patchelf; set -PtvPatchelf=<executable> or add it to PATH')
 }
 
+// B 波 A1：克隆 AAR 经 Maven 解析取文件，供 PreparePythonAarTask.cxxAar 用；
+// 与 runtime/build.gradle 的 mpvCloneArchive 同坐标
+//（androidx.media3:media3-mpvplayer:1.11.0）、同一仓库解析即同一缓存文件。
+// transitive=false（POM 不完整，仅供本地／CI 验证）。
+configurations {
+    mpvCloneArchive {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
+
+dependencies {
+    mpvCloneArchive libs.media3.mpvplayer
+}
+
+// 惰性 provider：执行期才解析。
+def mpvCloneAar = layout.file(configurations.mpvCloneArchive.elements.map { it.first().asFile })
+
 android {
     namespace = 'com.fongmi.chaquo.runtime'
     compileSdk libs.versions.compileSdk.get().toInteger()
@@ -103,7 +122,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     tasks.matching { it.name == requirementsTask }.configureEach { dependsOn(verified) }
     def prepared = tasks.register("prepare${variant.name.capitalize()}PythonAar", PreparePythonAarTask) { task ->
         task.abi.set(abi)
-        task.cxxAar.set(repository.file('app/libs/lib-mpvplayer-release.aar'))
+        task.cxxAar.set(mpvCloneAar)
         task.patchelfFile.set(patchelf)
         task.appArchive.set(appAssets.flatMap { it.archiveFile })
         task.nativeArchive.set(layout.projectDirectory.file("native-bundles/python-native-${abi}.zip"))

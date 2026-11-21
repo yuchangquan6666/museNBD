@@ -22,6 +22,11 @@ dependencyResolutionManagement {
         // google()/mavenCentral() (database/decoder/session/dash/hls/
         // rtsp/datasource-okhttp/effect stay stock). flatDir and jitpack
         // stay in place; FAIL_ON_PROJECT_REPOS unchanged.
+        // 5.8.11 集成：克隆 mpvplayer AAR 作 Maven 坐标
+        // androidx.media3:media3-mpvplayer:1.11.0，来自 maven-repo-clone/
+        //（B 波成品，AAR md5 af1a8785…，214 类，含 MPVLib$HttpStream）。
+        // FIRST so it wins over any same-GAV artifact elsewhere.
+        maven { url = uri("$rootDir/maven-repo-clone") }
         maven { url = uri("$rootDir/maven-repo") }
         mavenCentral()
         google()

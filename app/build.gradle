@@ -104,7 +104,11 @@ dependencies {
     // back in unnoticed. One-line purpose per file:
     // lib-decoder-ffmpeg-release.aar: media3 decoder-ffmpeg, stock 1.11.0 is
     //   not published on Maven (404) — no coordinate exists.
-    // lib-mpvplayer-release.aar: MPV player runtime (androidx.media3.mpvplayer).
+    // 旧 app/libs MPV 件：B 波后已删。
+    //   MPV payload 输入（PrepareRuntimeTask inputArchive／cxxAar／
+    //   VerifyMpvNativeTask mpvArchive）改指 Maven 克隆 AAR
+    //  （androidx.media3:media3-mpvplayer:1.11.0，见 maven-repo-clone/），
+    //   .so 字节与旧件逐字节一致（md5 已核）。
     // hook-release.aar: com.fongmi.hook (Chromium / Hook — WebView / JS hook).
     // tvbus-release.aar: com.tvbus.engine TVCore (TVBus engine).
     // lib-media3-fork-exoplayer-release.aar: fork exoplayer, kept as a file
@@ -113,12 +117,15 @@ dependencies {
     //   exoplayer is NOT published to maven-repo/ and NOT a coordinate.
     //   md5 e6f2aa8b7cf2dd716f37c7e78b0ada13 (restored from the route-A
     //   removal backup, work/scratch/fork-aars-removed/).
-    implementation files('libs/lib-decoder-ffmpeg-release.aar', 'libs/lib-mpvplayer-release.aar', 'libs/hook-release.aar', 'libs/tvbus-release.aar', 'libs/lib-media3-fork-exoplayer-release.aar')
+    implementation files('libs/lib-decoder-ffmpeg-release.aar', 'libs/hook-release.aar', 'libs/tvbus-release.aar', 'libs/lib-media3-fork-exoplayer-release.aar')
     // NBD route B: 5 fork media3 modules as Maven coordinates from the
     // local maven-repo/ (first repo in settings.gradle) — common /
     // container / extractor / ui / ui-danmaku. datasource keeps its stock
     // declaration below (it resolves to the fork artifact in maven-repo/).
     // exoplayer is NOT a coordinate (see files() above).
+    // B 波：mpvplayer 是第 6 个 Maven 坐标，来自 maven-repo-clone/（克隆 AAR md5 af1a8785…，
+    // 14 条目，含 libmpv.so＋libc++_shared.so）；已从 files() 移除。
+    implementation libs.media3.mpvplayer
     implementation libs.media3.common
     implementation libs.media3.container
     implementation libs.media3.extractor
