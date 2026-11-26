@@ -6,6 +6,7 @@ import android.content.pm.Signature;
 import android.os.Build;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.util.Log;
 
 import com.github.catvod.Runtime;
 import com.github.catvod.runtime.RuntimePlugin;
@@ -45,6 +46,9 @@ public enum RuntimeModule {
     public final String id;
     public final String title;
     private final String library;
+
+    // 5.8.17: whl 路由命中只记一行自证日志（moduleForClass 在每次蜘蛛类加载时都走）。
+    private static final java.util.concurrent.atomic.AtomicBoolean sWhlRouteLogged = new java.util.concurrent.atomic.AtomicBoolean();
 
     private static final ClassLoader SPIDER_LOADER = new ClassLoader(RuntimeModule.class.getClassLoader()) {
         @Override
@@ -158,6 +162,12 @@ public enum RuntimeModule {
         if (name.startsWith("com.fongmi.chaquo.") || name.startsWith("com.chaquo.python.")) return PYTHON;
         if (name.startsWith("com.fongmi.nodejs.")) return NODEJS;
         if (name.startsWith("com.fongmi.quickjs.") && !name.startsWith("com.fongmi.quickjs.host.")) return QUICKJS;
+        // 5.8.17: D 垫片路由——蜘蛛 merge jar 按旧包名 com.whl.quickjs.wrapper.* 编，
+        // 垫片类落在 :quickjs 插件里，须走 QUICKJS 插件加载器，否则回落 App 类加载器即 CNFE。
+        if (name.startsWith("com.whl.quickjs.wrapper.")) {
+            if (sWhlRouteLogged.compareAndSet(false, true)) Log.i("MuseWhlShim", "muse5817 whl route -> QUICKJS");
+            return QUICKJS;
+        }
         if (name.startsWith("com.xunlei.downloadlib.")) return THUNDER;
         return null;
     }
