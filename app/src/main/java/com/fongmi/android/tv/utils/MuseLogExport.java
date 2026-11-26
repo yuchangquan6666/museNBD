@@ -71,7 +71,7 @@ public final class MuseLogExport {
 
     public static String desensitize(String text) {
         if (text == null) return "";
-        String out = URLQ.matcher(text).replaceAll("$1$2");
+        String out = URLQ.matcher(text).replaceAll("$1");
         out = SENS.matcher(out).replaceAll("$1***");
         out = SENS2.matcher(out).replaceAll("$1***");
         out = SENS3.matcher(out).replaceAll("$1***");
