@@ -151,6 +151,9 @@ public class QuickJSObject implements JSObject {
     // ---- JS→Java 桥接：fongmi 侧无直接对等体，手写（并集第 5 个方法引用） ----
     // whl 原实现是 setProperty 回调的 lambda 体：JS 调 Java 方法时经此桥接。
     // 入参拆包（whl→fongmi）、出参打包（fongmi→whl），与 whl 原行为一致。
+    // 异常路径与 whl 原版一字同：吞错返 null（5.8.18 D-1 修法③，REVIEW_5817 D-1／
+    // REREAD_5817 第三处理）；与 whl 不同的是先落一行自证日志再返 null，
+    // 只在出错路径出现，不污染常态。
 
     public static Object a(Method method, Object target, Object[] args) {
         if (sBridgeLogged.compareAndSet(false, true)) {
@@ -161,11 +164,12 @@ public class QuickJSObject implements JSObject {
             return wrapValue(null, result);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
-            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
-            if (cause instanceof Error) throw (Error) cause;
-            throw new RuntimeException(cause);
+            Log.i(TAG, "muse5817 whl shim swallow: " + method.getName() + " "
+                    + (cause == null ? e.getClass().getName() : cause.getClass().getName()));
+            return null;
         } catch (IllegalAccessException | IllegalArgumentException e) {
-            throw new RuntimeException(e);
+            Log.i(TAG, "muse5817 whl shim swallow: " + method.getName() + " " + e.getClass().getName());
+            return null;
         }
     }
 
