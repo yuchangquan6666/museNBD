@@ -15,12 +15,15 @@ dependencyResolutionManagement {
     repositories {
         // NBD route B — fork media3 as published Maven artifacts
         // (FongMi/media @3c2cbe8, 6 modules in maven-repo/, see
-        // maven-repo/README.md): the local repo is FIRST so the 6 fork
+        // maven-repo/README.md) plus the 7th module, the self-written
+        // Muse effect (com.muse.media3:media3-effect-muse:1.11.0, NBD
+        // 5.8.16): the local repo is FIRST so the 6 fork
         // artifacts (androidx.media3:media3-{common,container,datasource,
         // extractor,ui,ui-danmaku}:1.11.0) win over Google Maven stock
         // of the same GAV; anything not in maven-repo/ falls through to
         // google()/mavenCentral() (database/decoder/session/dash/hls/
-        // rtsp/datasource-okhttp/effect stay stock). flatDir and jitpack
+        // rtsp/datasource-okhttp stay stock; effect is NO LONGER stock —
+        // it resolves to the Muse module above). flatDir and jitpack
         // stay in place; FAIL_ON_PROJECT_REPOS unchanged.
         // 5.8.11 集成：克隆 mpvplayer AAR 作 Maven 坐标
         // androidx.media3:media3-mpvplayer:1.11.0，来自 maven-repo-clone/

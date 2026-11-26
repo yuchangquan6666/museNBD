@@ -1,4 +1,4 @@
-# maven-repo/ — fork media3 published artifacts (NBD route B)
+# maven-repo/ — fork media3 published artifacts (NBD route B) + Muse effect
 
 Local Maven repository holding 6 FongMi/media modules as
 `androidx.media3:media3-*:1.11.0`, consumed by the host build as normal
@@ -6,6 +6,16 @@ Maven coordinates. The host declares this directory as its FIRST
 repository in `settings.gradle`, so these 6 fork artifacts win over
 Google Maven stock of the same GAV; anything not present here falls
 through to `google()` / `mavenCentral()`.
+
+7th module (NBD 5.8.16, NOT fork): `com.muse.media3:media3-effect-muse:1.11.0`
+— the self-written effect module (stock media3-effect 1.11.0 base +
+the `setOutputSurfaceSizeAdjustmentEnabled` flag the fork exoplayer
+AAR reflectively requires). See `BUILD_5816.md` in
+`~/workspace/apkwork/nbd_merge/work/scratch/5816/work/` and the
+`media3-effect-muse` row in the table below. It is published by the
+local Gradle project in that same work directory
+(`effect-muse/`, `:lib-effect:publishReleasePublicationToMavenRepository`),
+NOT by the fork CI job.
 
 ## Publish source (pinned)
 
@@ -35,7 +45,7 @@ through to `google()` / `mavenCentral()`.
   The fork sources in this repo (`media3-fork/`, deleted by route B)
   were never modified.
 
-## Published modules (6)
+## Published modules (7: 6 fork + 1 Muse)
 
 | artifact | AAR size | classes | notes |
 |---|---|---|---|
@@ -45,6 +55,7 @@ through to `google()` / `mavenCentral()`.
 | media3-extractor 1.11.0 | 1,098,408 B | 569 | incl. `extractor/iso/`; +2 whole-class transplants |
 | media3-ui 1.11.0 | 371,176 B | 98 (96 + 2 injected) | R.txt 493 lines; the R-sensitive module (55-string fix); +5 whole-class + 16 member transplants |
 | media3-ui-danmaku 1.11.0 | 116,695 B | 58 | R.txt empty (no res/); no stock equivalent (Google Maven 404) |
+| media3-effect-muse 1.11.0 (`com.muse.media3`) | 401,322 B | 238 | **Muse self-written, NOT fork** (5.8.16): stock effect 1.11.0 base, class list +0/−0 vs stock; adds `DefaultVideoFrameProcessor$Factory$Builder.setOutputSurfaceSizeAdjustmentEnabled(boolean)` (default `true`) + plumbing to `FinalShaderProgramWrapper`; no `annotations.zip` (lint-gradle unfetchable, see BUILD_5816.md); POM: compile common 1.11.0 + kotlin-stdlib 2.2.10, runtime concurrent-futures 1.2.0 + datasource 1.11.0 + coroutines-guava 1.9.0, no annotation entry (host provides it) |
 
 AAR sizes above are post-transplant (common/extractor/ui changed by
 the method-gap repair; class counts unchanged — transplants replace
@@ -52,7 +63,8 @@ or extend existing classes, they add none).
 
 Each `1.11.0/` directory holds the AAR + POM + Gradle Module Metadata
 (`.module`) + sources jar + md5/sha1/sha256/sha512 sidecars, as produced
-by the fork's own publish plugin. Total repo size ≈ 4.8 MB.
+by the fork's own publish plugin. Total repo size ≈ 5.5 MB (6 fork
+modules ≈ 4.8 MB + Muse effect ≈ 0.7 MB).
 
 POM dependency versions actually published (read from the POMs):
 common — guava 33.3.1-android (compile), annotation-experimental 1.3.1

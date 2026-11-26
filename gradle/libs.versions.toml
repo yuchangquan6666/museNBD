@@ -81,7 +81,15 @@ media3-database = { group = "androidx.media3", name = "media3-database", version
 media3-datasource = { group = "androidx.media3", name = "media3-datasource", version.ref = "media3" }
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 media3-decoder = { group = "androidx.media3", name = "media3-decoder", version.ref = "media3" }
-media3-effect = { group = "androidx.media3", name = "media3-effect", version.ref = "media3" }
+# 5.8.16: media3-effect no longer resolves to Google Maven stock
+# (androidx.media3:media3-effect:1.11.0) — stock lacks
+# DefaultVideoFrameProcessor$Factory$Builder.setOutputSurfaceSizeAdjustmentEnabled,
+# which the fork exoplayer AAR reflectively requires; the missing method
+# crashed ExoPlayer playback with error 7000. The alias below now points
+# at our self-written module (stock 1.11.0 base + the flag), published
+# in the tree maven-repo/ as the 7th module. app/build.gradle's
+# `implementation libs.media3.effect` line itself is unchanged.
+media3-effect = { group = "com.muse.media3", name = "media3-effect-muse", version = "1.11.0" }
 media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 media3-exoplayer-dash = { group = "androidx.media3", name = "media3-exoplayer-dash", version.ref = "media3" }
 media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }

@@ -19,8 +19,8 @@ android {
         applicationId "com.fongmi.android.tv"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
-        versionCode 595
-        versionName "5.8.15"
+        versionCode 596
+        versionName "5.8.16"
         manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('')
         javaCompileOptions {
             annotationProcessorOptions {
@@ -196,6 +196,15 @@ dependencies {
     // classes ExoPlayerImpl.setVideoEffects fails with ClassNotFoundException
     // for SingleInputVideoGraph$Factory on every player creation, even for an
     // empty effects list (ExoPlayerEffect.setPlayer always calls it).
+    // 5.8.16: the stock classes are gone — this alias now resolves to the
+    // self-written Muse effect module (com.muse.media3:media3-effect-muse,
+    // stock 1.11.0 base + setOutputSurfaceSizeAdjustmentEnabled, default
+    // true; see BUILD_5816.md). The fork exoplayer AAR reflectively
+    // requires that method; stock 1.11.0 lacks it and every ExoPlayer
+    // playback with video effects enabled died with error 7000. The
+    // `implementation libs.media3.effect` line below is intentionally
+    // UNCHANGED (deleting it drops effect from the graph and replays the
+    // A8 ClassNotFoundException); only the version catalog entry moved.
     implementation libs.media3.effect
     // NoSuchFieldError fix (INVEST_NOSUCHFIELD.md §4.1): container is now the
     // fork Maven artifact from maven-repo/ (same FongMi/media HEAD 3c2cbe8
