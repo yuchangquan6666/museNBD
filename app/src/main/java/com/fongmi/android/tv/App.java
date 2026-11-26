@@ -24,6 +24,7 @@ import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.RuntimeInstaller;
 import com.fongmi.hook.Hook;
 import com.github.catvod.Runtime;
+import com.github.catvod.crawler.DebugLogStore;
 import com.github.catvod.utils.RuntimeModule;
 import com.google.gson.Gson;
 
@@ -106,6 +107,14 @@ public class App extends Application implements Application.ActivityLifecycleCal
         RuntimeModule.refresh();
         cleanRuntime();
         RuntimeReceiver.register(this);
+        // 5.8.15: 日志落盘目录就绪（只主进程，避免崩溃子进程 :error_activity 并发写同一落盘文件）
+        if (isMainProcess()) {
+            try {
+                DebugLogStore.init(this);
+            } catch (Exception e) {
+                Log.w("App", "DebugLogStore init failed", e);
+            }
+        }
     }
 
     private void cleanRuntime() {

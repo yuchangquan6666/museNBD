@@ -277,6 +277,10 @@
     <string name="setting_doh">DoH</string>
     <string name="setting_proxy">Proxy</string>
     <string name="setting_cache">Cache</string>
+    <string name="setting_export_log">Export Log</string>
+    <string name="log_share">Share Log</string>
+    <string name="log_export_ready">Log ready to share</string>
+    <string name="log_export_fail">Export failed</string>
     <string name="setting_backup">Backup</string>
     <string name="setting_restore">Restore</string>
     <string name="setting_version">Version</string>

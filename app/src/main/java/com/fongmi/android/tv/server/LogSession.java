@@ -2,6 +2,7 @@ package com.fongmi.android.tv.server;
 
 import android.os.SystemClock;
 
+import com.github.catvod.crawler.MuseLogWriter;
 import com.github.catvod.utils.Task;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -234,6 +235,8 @@ public final class LogSession {
         current.lines.addLast(line);
         current.bytes += size(text) + 1;
         while (current.lines.size() > MAX_LINES || current.bytes > MAX_BYTES) current.bytes -= size(current.lines.removeFirst().text()) + 1;
+        // 5.8.15: 落盘唯一接线点——只做内存入队（offer 非阻塞），绝不在 logcat 读线程做同步 IO
+        MuseLogWriter.offer(text);
         return true;
     }
 
