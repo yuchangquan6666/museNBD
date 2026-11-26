@@ -46,27 +46,30 @@ class AbiApkPackaging {
     private static void configureNativeLibraries(Project project, def variant, List<String> abis) {
         variant.packaging.jniLibs.excludes.addAll((THUNDER_LIBRARIES + MPV_LIBRARIES + [RUNTIME_PROFILES.nodejs.library, RUNTIME_PROFILES.quickjs.library]).collect { "**/${it}".toString() })
         variant.packaging.jniLibs.keepDebugSymbols.add('**/libc++_shared.so')
-        // B 波 A1：mpvArchive 改指 Maven 解析出的克隆 AAR（与 ①②③ 同坐标
-        // androidx.media3:media3-mpvplayer:1.11.0、同一仓库，同一缓存文件）。
-        // 字面坐标：buildSrc 内取 version catalog 须经 VersionCatalogsExtension，
-        // 版本唯一来源仍是 gradle/libs.versions.toml 的 media3 = "1.11.0"，改版本须两处同改。
-        // 配置只建一次（本方法每 variant 调一次，须 findByName 守卫）。
-        def mpvClone = project.configurations.findByName('mpvCloneArchive')
-        if (mpvClone == null) {
-            mpvClone = project.configurations.create('mpvCloneArchive') { c ->
-                c.canBeConsumed = false
-                c.canBeResolved = true
-                c.transitive = false
-            }
-            project.dependencies.add('mpvCloneArchive', 'androidx.media3:media3-mpvplayer:1.11.0')
-        }
-        def mpvCloneAar = project.layout.file(mpvClone.elements.map { it.first().asFile })
+        // M9（X-1(ii) 甲胖 AAR 路，与引擎线同形）：校验的 .so donor 是
+        // app/libs/ 下 P1-A 甲胖 AAR（md5 25e4e581…），不再是 Maven 克隆 AAR——
+        // M1 后的克隆 AAR 是瘦件（仅 libplayer.so，无 libmpv.so／libc++_shared.so），
+        // hostLibraries() 要求两 ABI 的 libmpv.so＋libplayer.so＋libc++_shared.so
+        // 齐全，瘦件必 FAIL（首轮构建 verifyMobileDebugMpvNative 即此错）。
         def validation = project.tasks.register("verify${variant.name.capitalize()}MpvNative", VerifyMpvNativeTask) { task ->
-            task.mpvArchive.set(mpvCloneAar)
+            task.mpvArchive.set(project.layout.projectDirectory.file('libs/lib-mpvplayer-release.aar'))
             task.ffmpegArchive.set(project.layout.projectDirectory.file('libs/lib-decoder-ffmpeg-release.aar'))
             task.abis.set(abis)
         }
         project.tasks.matching { it.name == "merge${variant.name.capitalize()}NativeLibs" }.configureEach { it.dependsOn(validation) }
+        // G7-B 修法 A1（宿主重新携带 libc++_shared.so）：M1 把 mpvplayer 坐标换成
+        // 瘦件 AAR 后，宿主失去该 .so 的唯一来源——它不在 :47 排除表里，只是从未
+        // 被供入打包。按 ABI 从甲胖 AAR 取出，写 variant 专属生成目录，供
+        // mergeNativeLibs 之前打包；libmpv.so／libplayer.so 仍被排除表挡住，
+        // 本任务只取 libc++_shared.so。成法先例：runtime/build.gradle:161
+        // 的 variant.sources.jniLibs.addGeneratedSourceDirectory。
+        def cxxShared = project.tasks.register("extract${variant.name.capitalize()}HostCxxShared", ExtractHostCxxSharedTask) { task ->
+            task.mpvArchive.set(project.layout.projectDirectory.file('libs/lib-mpvplayer-release.aar'))
+            task.abis.set(abis)
+            task.outputDirectory.set(project.layout.buildDirectory.dir("generated/mpvHostCxx/${variant.name}"))
+        }
+        variant.sources.jniLibs.addGeneratedSourceDirectory(cxxShared, { it.jniDirectory })
+        project.tasks.matching { it.name == "merge${variant.name.capitalize()}NativeLibs" }.configureEach { it.dependsOn(cxxShared) }
     }
 
     private static void configureReleaseExport(Project project, def variant, String device, Object apkArtifact) {

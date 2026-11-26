@@ -41,6 +41,7 @@ public final class ExoCommand {
             case "video-scale-x", "video-scale-y" -> {
                 if (playerView == null || playerView.getPlayer() != player || playerView.getVideoSurfaceView() == null) return Result.UNAVAILABLE;
                 VideoTransform current = playerView.getVideoTransform();
+                if (current == null) current = VideoTransform.DEFAULT;
                 boolean horizontal = parsed.property.equals("video-scale-x");
                 float scale = (float) propertyValue(parsed, horizontal ? current.scaleX : current.scaleY);
                 playerView.setVideoTransform(new VideoTransform(horizontal ? scale : current.scaleX,

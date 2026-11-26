@@ -334,6 +334,7 @@
     <string name="player">Player</string>
     <string name="player_engine">Engine</string>
     <string name="player_debug">Debug</string>
+    <string name="player_debug_overlay">Debug HUD</string>
     <string name="player_render">Video output</string>
     <string name="player_libass">libass</string>
     <string name="player_background">Background play</string>
@@ -634,5 +635,6 @@
     <string name="dialog_max_length">Enter at most %1$d characters</string>
     <string name="dialog_min_choices">Select at least %1$d options</string>
     <string name="dialog_max_choices">Select at most %1$d options</string>
+    <string name="muse_config_auto_reloading">Auto reloading config…</string>
 
 </resources>

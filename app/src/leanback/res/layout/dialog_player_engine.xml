@@ -33,6 +33,17 @@
             android:padding="8dp"
             android:src="@drawable/ic_action_debug" />
 
+        <com.fongmi.android.tv.ui.custom.DialogActionView
+            android:id="@+id/debugOverlay"
+            android:layout_width="40dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/selector_chip_round"
+            android:contentDescription="@string/player_debug_overlay"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:padding="8dp"
+            android:src="@drawable/ic_action_debug" />
+
     </androidx.appcompat.widget.LinearLayoutCompat>
 
     <androidx.appcompat.widget.LinearLayoutCompat

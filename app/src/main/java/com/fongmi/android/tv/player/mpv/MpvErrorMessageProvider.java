@@ -24,12 +24,14 @@ public class MpvErrorMessageProvider {
     // 完整的 PlaybackException（errorCode＋message 都在），直接在这里带码；
     // 文案本身就是用户看到的报错，带码才有诊断价值。已处理的码分支一字不动。
     // "No media item"（#5 prepareCurrentItem，错码 1000）给专属第二行，不让
-    // 它淹没在通用 default 文案里；其它 default 码一律带码＋原始 message。
+    // 它淹没在通用 default 文案里；有 message 时走 R3 格式、码由 MPV: 后的
+    // message 自带 [mpv error N]；无 message 时仍带 (code=…)。
+    // X-2 合并：R3 格式为主，保留 #2 两点。
     private String defaultError(PlaybackException e) {
         if ("No media item".equals(e.getMessage())) return "MPV Playback Error\nNo media item (code=" + e.errorCode + ")";
         String message = e.getMessage();
         if (message == null || message.isEmpty()) return "MPV Playback Error (code=" + e.errorCode + ")";
-        return "MPV Playback Error (code=" + e.errorCode + "): " + truncate(message);
+        return "MPV Playback Error\nMPV:" + truncate(message);
     }
 
     // A5: 1004 分支追加诊断第二行。首行保留原样 "MPV Runtime Error"。

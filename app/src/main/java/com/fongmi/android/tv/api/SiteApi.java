@@ -1,9 +1,11 @@
 package com.fongmi.android.tv.api;
 
+import android.content.ContentResolver;
 import android.net.Uri;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.collection.ArrayMap;
 
@@ -12,14 +14,19 @@ import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.api.loader.BaseLoader;
 import com.fongmi.android.tv.api.loader.SpiderTestSession;
+import com.fongmi.android.tv.api.parser.LiveParser;
+import com.fongmi.android.tv.bean.Channel;
 import com.fongmi.android.tv.bean.Class;
 import com.fongmi.android.tv.bean.Episode;
 import com.fongmi.android.tv.bean.Flag;
+import com.fongmi.android.tv.bean.Group;
+import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.player.extractor.Source;
 import com.fongmi.android.tv.player.media.LocalSubtitleScanner;
+import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Sniffer;
 import com.fongmi.android.tv.utils.SourceUrl;
@@ -33,7 +40,12 @@ import com.github.catvod.utils.Util;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -143,7 +155,11 @@ public class SiteApi {
             return directDetail(id, id, ResUtil.getString(R.string.spider_test_title), R.string.push);
         }
         SpiderDebug.log("detail", "key=%s,id=%s", key, id);
-        if (LOCAL.equals(key)) return directDetail(id, id, "", R.string.local);
+        if (LOCAL.equals(key)) {
+            Result playlist = localPlaylistDetail(id);
+            if (playlist != null) return playlist;
+            return directDetail(id, id, "", R.string.local);
+        }
         String originalId = id;
         boolean push = PUSH.equals(key) && Source.isPush(id);
         if (push) id = id.substring(7);
@@ -244,6 +260,74 @@ public class SiteApi {
         result.setPlayUrl(site.getPlayUrl());
         result.setParse(Sniffer.isVideoFormat(id) && result.getPlayUrl().isEmpty() ? 0 : 1);
         return result;
+    }
+
+    // vc590 DASH R1：本地播放列表文件（.m3u／.m3u8）打开一律先经 LiveParser 拆台，
+    // 详情页按台出选集、播放器拿直链（MPD 等），不再把文件本身当单个媒体项交给播放器。
+    // 落点选在 detailContent 的 LOCAL 分支——全部本地文件入口（文件管理器 ACTION_VIEW、
+    // 应用内选文件、推送）最终都到这里，与 intent 的 data／type 形态无关。
+    // 任一环节失败（读不到、拆不出台）返回 null，调用方回退到旧的单项 directDetail，
+    // 旧行为零回归。
+    private static final int LOCAL_PLAYLIST_MAX_BYTES = 4 * 1024 * 1024;
+
+    @Nullable
+    private static Result localPlaylistDetail(String id) throws Exception {
+        Uri uri = Uri.parse(id);
+        String displayName = FileUtil.getDisplayName(uri);
+        String fileName = displayName.contains("/") ? displayName.substring(displayName.lastIndexOf('/') + 1) : displayName;
+        String lower = fileName.toLowerCase(Locale.ROOT);
+        boolean named = lower.endsWith(".m3u") || lower.endsWith(".m3u8");
+        if (!named && fileName.contains(".")) return null;
+        String text = readLocalText(uri);
+        if (text == null || (!named && !text.contains("#EXTM3U"))) return null;
+        Live live = new Live();
+        LiveParser.text(live, text);
+        Vod vod = new Vod();
+        vod.setId(id);
+        vod.setName("");
+        vod.setPic(ResUtil.getString(R.string.push_image));
+        int episodes = 0;
+        for (Group group : live.getGroups()) {
+            String flagName = group.getName().isEmpty() ? ResUtil.getString(R.string.local) : group.getName();
+            Flag flag = Flag.create(flagName);
+            for (Channel channel : group.getChannel()) {
+                if (channel.getUrls().isEmpty()) continue;
+                String title = channel.getShow().isEmpty() ? channel.getName() : channel.getShow();
+                if (title.isEmpty()) title = String.format(Locale.getDefault(), "%02d", flag.getEpisodes().size() + 1);
+                flag.getEpisodes().add(Episode.create(title, channel.getUrls().get(0)));
+                episodes++;
+            }
+            if (!flag.getEpisodes().isEmpty()) vod.getFlags().add(flag);
+        }
+        if (episodes == 0) return null;
+        Source.get().parse(vod);
+        return Result.vod(vod);
+    }
+
+    @Nullable
+    private static String readLocalText(Uri uri) {
+        try (InputStream in = openLocalStream(uri)) {
+            if (in == null) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int total = 0, read;
+            while ((read = in.read(buffer)) >= 0) {
+                total += read;
+                if (total > LOCAL_PLAYLIST_MAX_BYTES) return null;
+                out.write(buffer, 0, read);
+            }
+            return out.toString(StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static InputStream openLocalStream(Uri uri) throws IOException {
+        String scheme = uri.getScheme();
+        if (ContentResolver.SCHEME_CONTENT.equalsIgnoreCase(scheme)) return App.get().getContentResolver().openInputStream(uri);
+        if (ContentResolver.SCHEME_FILE.equalsIgnoreCase(scheme) || scheme == null) return new FileInputStream(new File(uri.getPath()));
+        return null;
     }
 
     private static Result directDetail(String id, String target, String name, @StringRes int source) throws Exception {

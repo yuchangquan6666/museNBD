@@ -76,6 +76,8 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
 
     private final DanmakuPlayerViewController danmakuController = new DanmakuPlayerViewController();
     private final LiveDanmaku liveDanmaku = new LiveDanmaku(danmakuController::post, this::onDanmakuState);
+    // vc590 切回黑探针（MuseResumeProbe）：只记数、不修，终局修法等探针结果。
+    private MuseResumeProbe resumeProbe;
     private final List<ServiceReadyObserver<?>> serviceReadyObservers = new ArrayList<>();
     private final MutableLiveData<PlayerManager> playbackPlayerState = new MutableLiveData<>(null);
     private final List<Runnable> foreverObserverRemovers = new ArrayList<>();
@@ -336,6 +338,15 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
     public void toggleDebugView() {
         getPlayerView().toggleDebugView();
         PlayerSetting.putDebug(getPlayerView().isDebugViewVisible());
+    }
+
+    // 调试浮层开关钩子：mobile 版 VideoActivity 实现；leanback 版与 LiveActivity 无浮层，
+    // 默认空实现。配套 hasDebugOverlay() 供 PlayerEngineDialog 决定是否显示浮层开关入口。
+    public void toggleDebugOverlay() {
+    }
+
+    public boolean hasDebugOverlay() {
+        return false;
     }
 
     public void onChoose() {
@@ -743,6 +754,14 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
         return mService != null && (playbackReplaced || !isOwner());
     }
 
+    // vc590 切回黑探针用：当前引擎名（mService 为空时 "?"，此时 attach 也不会发生）。
+    private String resumeEngine() {
+        if (mService == null) return "?";
+        PlayerManager manager = player();
+        if (manager == null) return "?";
+        return manager.getEngine() == PlayerSetting.ENGINE_MPV ? "MPV" : "EXO";
+    }
+
     private void resumePlayback() {
         PlaybackResume resume = pendingResume;
         pendingResume = null;
@@ -809,6 +828,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
 
     private void detachPlayerView() {
         liveDanmaku.setDataSource(null);
+        if (resumeProbe != null) resumeProbe.onDetach();
         getPlayerView().setPlayer(null);
     }
 
@@ -824,6 +844,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
 
     private void syncPlayerView(Player player) {
         getPlayerView().setPlayer(player);
+        if (resumeProbe != null) resumeProbe.onAttach(player, resumeEngine());
         player().bindPlayerView(getPlayerView());
         danmakuController.bind(getPlayerView());
         danmakuController.setConfig(player().getDanmakuConfig());
@@ -839,6 +860,8 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
     private void configurePlayerView() {
         PlayerView playerView = getPlayerView();
         playerView.setRender(PlayerSetting.getRender());
+        if (resumeProbe == null) resumeProbe = new MuseResumeProbe(playerView);
+        resumeProbe.hookSurface();
         danmakuController.setOkHttpClient(OkHttp.player());
         danmakuController.setEnabled(DanmakuSetting.isShow());
         liveDanmaku.setEnabled(DanmakuSetting.isShow());
@@ -1112,6 +1135,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
         if (mService != null) {
             PlayerManager player = player();
             if (player != null && !player.isReleased()) player.setBackground(false);
+            if (resumeProbe != null) resumeProbe.markResume(resumeEngine());
         }
         claimBinding();
         setRedirect(false);

@@ -608,5 +608,6 @@
     <string name="dialog_max_length">請輸入最多 %1$d 個字元</string>
     <string name="dialog_min_choices">請選擇至少 %1$d 個選項</string>
     <string name="dialog_max_choices">請選擇最多 %1$d 個選項</string>
+    <string name="muse_config_auto_reloading">正在自動重新載入設定…</string>
 
 </resources>

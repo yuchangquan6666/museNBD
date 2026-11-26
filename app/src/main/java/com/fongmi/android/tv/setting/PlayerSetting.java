@@ -51,6 +51,14 @@ public class PlayerSetting {
         Prefers.put("player_debug", debug);
     }
 
+    public static boolean isDebugOverlay() {
+        return Prefers.getBoolean("player_debug_overlay");
+    }
+
+    public static void putDebugOverlay(boolean overlay) {
+        Prefers.put("player_debug_overlay", overlay);
+    }
+
     public static boolean isLibass() {
         return Prefers.getBoolean("player_libass", true);
     }

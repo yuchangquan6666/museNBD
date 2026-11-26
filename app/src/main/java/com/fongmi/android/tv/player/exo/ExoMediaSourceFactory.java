@@ -22,12 +22,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.preload.MediaSourceFactorySupplier;
 import androidx.media3.exoplayer.text.SubtitleTranscript;
-import androidx.media3.exoplayer.text.SubtitleTranscriptParserFactory;
 import androidx.media3.exoplayer.text.SubtitleTranscriptSession;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.ExtractorsFactory;
 import androidx.media3.extractor.mkv.MatroskaExtractor;
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory;
 import androidx.media3.extractor.text.SubtitleParser;
 import androidx.media3.extractor.ts.TsExtractor;
 
@@ -150,12 +150,18 @@ public class ExoMediaSourceFactory implements MediaSource.Factory {
         SubtitleTranscript transcript = subtitleTranscriptSession.forMediaItem(mediaItem);
         ExtractorsFactory extractorsFactory = createDefaultExtractorsFactory().setMp4ClearKeys(
                 LocalClearKeyLicense.parse(mediaItem.localConfiguration.drmConfiguration));
+        // vc590：内嵌字幕改走 extractor AAR 的真实解析器。旧版两路都装
+        // SubtitleTranscriptParserFactory——supportsFormat 恒 false、parse 空函数，
+        // 全部内嵌字幕（ASS／SRT／VTT）永不解析（DIAGNOSIS_VC589 §3）。libass 路的
+        // components.subtitleParserFactory 恒为 null，故保留该分支结构、只换回退工厂。
+        // transcript 本体不受影响：旧 exo AAR 的 SubtitleTranscriptSession.getContent
+        // 本就是 return UNSUPPORTED 的桩、与解析工厂无关（javap 亲证），无物可保、无需包装。
         SubtitleParser.Factory subtitleParserFactory;
         if (libassPlaybackSession.isAvailable()) {
             LibassPlaybackSession.MediaComponents components = libassPlaybackSession.createMediaComponents(mediaItem, extractorsFactory, transcript);
             extractorsFactory = components.extractorsFactory;
-            subtitleParserFactory = components.subtitleParserFactory != null ? components.subtitleParserFactory : new SubtitleTranscriptParserFactory(transcript);
-        } else subtitleParserFactory = new SubtitleTranscriptParserFactory(transcript);
+            subtitleParserFactory = components.subtitleParserFactory != null ? components.subtitleParserFactory : new DefaultSubtitleParserFactory();
+        } else subtitleParserFactory = new DefaultSubtitleParserFactory();
         DataSource.Factory dataSourceFactory = createDataSourceFactory(ExoUtil.extractHeaders(mediaItem), ExoUtil.extractAuth(mediaItem));
         MediaSource.Factory factory = new DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory).setSubtitleParserFactory(subtitleParserFactory);
         return new ContentTypeResolvingMediaSource.Factory(factory, dataSourceFactory);

@@ -30,6 +30,14 @@
             android:contentDescription="@string/player_debug"
             android:src="@drawable/ic_action_debug" />
 
+        <com.fongmi.android.tv.ui.custom.DialogActionView
+            android:id="@+id/debugOverlay"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/player_debug_overlay"
+            android:src="@drawable/ic_control_info" />
+
     </androidx.appcompat.widget.LinearLayoutCompat>
 
     <androidx.appcompat.widget.LinearLayoutCompat

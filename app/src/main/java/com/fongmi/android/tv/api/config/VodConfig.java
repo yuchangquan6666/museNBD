@@ -91,10 +91,8 @@ public class VodConfig extends BaseConfig {
     private VodConfig clear(boolean exiting) {
         ads = null;
         doh = null;
-        home = null;
         wall = null;
         parse = null;
-        sites = null;
         flags = null;
         rules = null;
         parses = null;

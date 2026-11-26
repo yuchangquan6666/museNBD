@@ -121,10 +121,33 @@ public final class ExoUtil {
             return ExoUtil.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams, audioProcessor);
         }
 
+        // (a) R2 guard: the fork-exoplayer AAR has no LibassLibrary class, so the
+        // dlgt7 LibassLibrary.isAvailable() call cannot be used literally (its
+        // libass package holds only 11 classes). Probe the native library
+        // directly, once, and cache the result: missing libmedia3ass.so ->
+        // UnsatisfiedLinkError -> false, so ClockRenderer never enters the
+        // array. If the .so is ever shipped, loading it is exactly what the
+        // session wants at runtime. ANDed with isAvailable(), never replacing it.
+        private static volatile Boolean libassNativeAvailable;
+
+        private static boolean isLibassNativeAvailable() {
+            Boolean cached = libassNativeAvailable;
+            if (cached != null) return cached;
+            boolean available;
+            try {
+                System.loadLibrary("media3ass");
+                available = true;
+            } catch (Throwable t) {
+                available = false;
+            }
+            libassNativeAvailable = available;
+            return available;
+        }
+
         @Override
         protected void buildMiscellaneousRenderers(@NonNull Context context, @NonNull Handler eventHandler, int extensionRendererMode, @NonNull ArrayList<Renderer> out) {
             super.buildMiscellaneousRenderers(context, eventHandler, extensionRendererMode, out);
-            if (libassPlaybackSession != null && libassPlaybackSession.isAvailable()) out.add(libassPlaybackSession.createClockRenderer());
+            if (libassPlaybackSession != null && libassPlaybackSession.isAvailable() && isLibassNativeAvailable()) out.add(libassPlaybackSession.createClockRenderer());
         }
 
         @Override

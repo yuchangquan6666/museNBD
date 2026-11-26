@@ -19,8 +19,8 @@ android {
         applicationId "com.fongmi.android.tv"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
-        versionCode 592
-        versionName "5.8.12"
+        versionCode 593
+        versionName "5.8.13"
         manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('')
         javaCompileOptions {
             annotationProcessorOptions {
@@ -104,11 +104,10 @@ dependencies {
     // back in unnoticed. One-line purpose per file:
     // lib-decoder-ffmpeg-release.aar: media3 decoder-ffmpeg, stock 1.11.0 is
     //   not published on Maven (404) — no coordinate exists.
-    // 旧 app/libs MPV 件：B 波后已删。
-    //   MPV payload 输入（PrepareRuntimeTask inputArchive／cxxAar／
-    //   VerifyMpvNativeTask mpvArchive）改指 Maven 克隆 AAR
-    //  （androidx.media3:media3-mpvplayer:1.11.0，见 maven-repo-clone/），
-    //   .so 字节与旧件逐字节一致（md5 已核）。
+    // app/libs MPV 件：M9（X-1(ii)）后复位——P1-A 甲胖 AAR（md5 25e4e581…）
+    //   回到 app/libs/，作 .so donor：MPV payload 输入（PrepareRuntimeTask
+    //   inputArchive／cxxAar）与 VerifyMpvNativeTask mpvArchive 均读它；
+    //   Maven 克隆 AAR（maven-repo-clone/，M1 瘦件）只供宿主 Java 层。
     // hook-release.aar: com.fongmi.hook (Chromium / Hook — WebView / JS hook).
     // tvbus-release.aar: com.tvbus.engine TVCore (TVBus engine).
     // lib-media3-fork-exoplayer-release.aar: fork exoplayer, kept as a file
@@ -123,8 +122,9 @@ dependencies {
     // container / extractor / ui / ui-danmaku. datasource keeps its stock
     // declaration below (it resolves to the fork artifact in maven-repo/).
     // exoplayer is NOT a coordinate (see files() above).
-    // B 波：mpvplayer 是第 6 个 Maven 坐标，来自 maven-repo-clone/（克隆 AAR md5 af1a8785…，
-    // 14 条目，含 libmpv.so＋libc++_shared.so）；已从 files() 移除。
+    // B 波：mpvplayer 是第 6 个 Maven 坐标，来自 maven-repo-clone/（M1 新 AAR md5 d58557ab…，
+    // 373,472B，242 类，10 条目，瘦件无 libmpv.so／libc++_shared.so；旧 af1a8785… 14 条目件已废弃）；
+    // 已从 files() 移除。
     implementation libs.media3.mpvplayer
     implementation libs.media3.common
     implementation libs.media3.container

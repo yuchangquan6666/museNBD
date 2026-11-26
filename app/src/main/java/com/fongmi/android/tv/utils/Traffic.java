@@ -24,7 +24,10 @@ public class Traffic {
         view.setText(getSpeed());
     }
 
-    private static String getSpeed() {
+    // 调试浮层复用：把 UID 级网速抽成可复用的取值方法（原 private，只供 setSpeed 用）。
+    // 不支持的设备返回“—”，不抛异常；setSpeed 原有的 UNSUPPORTED 提前返回保持不变。
+    public static String getSpeed() {
+        if (TrafficStats.getUidRxBytes(UID) == TrafficStats.UNSUPPORTED) return "—";
         long nowTimeStamp = System.currentTimeMillis();
         long nowTotalRxBytes = TrafficStats.getUidRxBytes(UID) / 1024;
         long speed = (nowTotalRxBytes - lastTotalRxBytes) * 1000 / Math.max(nowTimeStamp - lastTimeStamp, 1);

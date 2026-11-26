@@ -39,19 +39,11 @@ configurations {
         canBeResolved = true
         transitive = false
     }
-    // B 波 A1：克隆 AAR 经 Maven 解析取文件（androidx.media3:media3-mpvplayer:1.11.0），
-    // 供 ① PrepareRuntimeTask.inputArchive（mpv）与 ② cxxAar（python）共用；
-    // 与 quickjsNative 同款形态（transitive=false：POM 不完整，仅供本地／CI 验证）。
-    mpvCloneArchive {
-        canBeConsumed = false
-        canBeResolved = true
-        transitive = false
-    }
+    // M9（X-1(ii) 甲胖 AAR 路）：:runtime payload 不再读 Maven 克隆 AAR；
+    // mpv inputArchive 与 python cxxAar 均直接读 app/libs/ 下 P1-A 甲胖 AAR
+    //（md5 25e4e581…，101,095,166B）；原 mpvCloneArchive 配置／provider／
+    // 依赖行已删（本文件内原两处消费点 155／165 已改读甲胖 AAR 文件）。
 }
-
-// 惰性 provider：执行期才解析；四处消费点（①②③④）须指同一文件（同一坐标、同一仓库、同一缓存文件）。
-def mpvCloneAar = layout.file(configurations.mpvCloneArchive.elements.map { it.first().asFile })
-
 android {
     namespace = profile.packageName
     enableKotlin = false
@@ -137,7 +129,6 @@ dependencies {
     if (engine != null) implementation project(":${engine}")
     if (engine != null) coreLibraryDesugaring libs.desugar
     if (module == 'quickjs') quickjsNative files(repository.file('quickjs/libs/runtime-release.aar'))
-    if (module in ['mpv', 'python']) mpvCloneArchive libs.media3.mpvplayer
 }
 
 androidComponents.onVariants(androidComponents.selector().all()) { variant ->
@@ -152,7 +143,8 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     } else if (module == 'bdj') {
         archive = appDirectory.dir(providers.gradleProperty('tvBdjRuntimeDirectory')).map { it.file("j2re-zero-${abi}.zip") }
     } else if (module == 'mpv') {
-        archive = mpvCloneAar
+        // M9（X-1(ii)）：mpv payload 直接读甲胖 AAR 文件（原读 mpvCloneAar）。
+        archive = repository.file('app/libs/lib-mpvplayer-release.aar')
     }
     def payload = tasks.register("prepare${variant.name.capitalize()}Runtime", PrepareRuntimeTask) { task ->
         task.module.set(module)
@@ -162,7 +154,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
         task.inputArchive.set(archive)
         if (engine != null) task.dependsOn(":${engine}:bundle${variant.buildType.capitalize()}Aar")
         if (module == 'quickjs') task.bridgeArchive.set(bridgeArchive)
-        if (module == 'python') task.cxxAar.set(mpvCloneAar)
+        if (module == 'python') task.cxxAar.set(repository.file('app/libs/lib-mpvplayer-release.aar')) // M9（X-1(ii)）：原读 mpvCloneAar，改读甲胖 AAR 文件
         if (module == 'mpv') task.ffmpegAar.set(repository.file('app/libs/lib-decoder-ffmpeg-release.aar'))
         task.outputDirectory.set(layout.buildDirectory.dir("generated/${variant.name}/payload"))
     }

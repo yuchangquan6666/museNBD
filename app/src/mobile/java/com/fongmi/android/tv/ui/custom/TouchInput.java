@@ -76,7 +76,12 @@ public final class TouchInput extends BaseInput<TouchInput.Listener> implements 
         scaling = false;
         pinchScale.reset();
         listener.onPinchScaleEnd();
-        if (!videoView.getVideoTransform().equals(VideoTransform.DEFAULT)) videoView.animateVideoTransform(VideoTransform.DEFAULT, 250);
+        if (!getTransform().equals(VideoTransform.DEFAULT)) videoView.animateVideoTransform(VideoTransform.DEFAULT, 250);
+    }
+
+    private VideoTransform getTransform() {
+        VideoTransform transform = videoView.getVideoTransform();
+        return transform == null ? VideoTransform.DEFAULT : transform;
     }
 
     public void setLock(boolean locked) {
@@ -85,7 +90,7 @@ public final class TouchInput extends BaseInput<TouchInput.Listener> implements 
     }
 
     public boolean isScaled() {
-        return !videoView.getVideoTransform().equals(VideoTransform.DEFAULT);
+        return !getTransform().equals(VideoTransform.DEFAULT);
     }
 
     private boolean isMultiTouch(MotionEvent e) {
@@ -230,7 +235,7 @@ public final class TouchInput extends BaseInput<TouchInput.Listener> implements 
         App.removeCallbacks(endScaleCooldown);
         if (!listener.isScaleEnabled() || hasScrollAction() || isSpeedPressActive() || locked || animating) return scaling = false;
         videoView.finishVideoTransformAnimation();
-        VideoTransform transform = videoView.getVideoTransform();
+        VideoTransform transform = getTransform();
         pinchScale.setScale(transform.scaleX, transform.scaleY);
         pinchContentBounds.set(videoView.getVideoBounds());
         if (pinchContentBounds.isEmpty()) pinchContentBounds.set(0, 0, videoView.getWidth(), videoView.getHeight());
@@ -271,7 +276,7 @@ public final class TouchInput extends BaseInput<TouchInput.Listener> implements 
             float releasedX = PinchScale.releaseTranslation(translationX, pinchContentBounds.left, pinchContentBounds.right, pivotX, pinchScale.getScaleX(), pinchScale.getVisualScaleX(), videoView.getWidth());
             float releasedY = PinchScale.releaseTranslation(translationY, pinchContentBounds.top, pinchContentBounds.bottom, pivotY, pinchScale.getScaleY(), pinchScale.getVisualScaleY(), videoView.getHeight());
             VideoTransform target = videoTransform(pinchScale.getScaleX(), pinchScale.getScaleY(), releasedX, releasedY);
-            if (!target.equals(videoView.getVideoTransform())) videoView.animateVideoTransform(target, 180);
+            if (!target.equals(getTransform())) videoView.animateVideoTransform(target, 180);
         }
         pinchScale.end();
         listener.onPinchScaleEnd();
