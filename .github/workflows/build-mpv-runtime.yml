@@ -123,12 +123,12 @@ jobs:
         # 必须从 runtime/ 目录跑：runtime/ 内无 gradlew，且根
         # settings.gradle 的 include 清单里没有 :runtime，在根目录直接跑
         # assembleArm64Release 会失败（任务不存在）。
-        # 版本定死：tvMpvVersionCode=1，tvMpvVersionName=1.0.0.0
-        # （自建第一版；刻意不取上游 catalog 的 110／1.1.0）。
+        # 版本定死：tvMpvVersionCode=2，tvMpvVersionName=1.0.0.0
+        # （自建第二版，P1-A 只换 libmpv.so；刻意不取上游 catalog 的 110／1.1.0）。
         run: |
           set -o pipefail
           cd runtime && ../gradlew assembleArm64Release assembleArm32Release \
-            -PtvRuntimeModule=mpv -PtvMpvVersionCode=1 -PtvMpvVersionName=1.0.0.0 \
+            -PtvRuntimeModule=mpv -PtvMpvVersionCode=2 -PtvMpvVersionName=1.0.0.0 \
             --stacktrace --console=plain 2>&1 | tee ../build-runtime-g8a.log
 
       - name: Verify pairing (host + runtime, same run, same key)
@@ -151,7 +151,7 @@ jobs:
           meta = json.loads(z.read("assets/runtime.json"))
           assert meta["module"] == "mpv" and meta["packageName"] == "com.fongmi.runtime.mpv"
           assert meta["compatibilityId"] == "mpv-jni-ffmpeg-shared-v1"
-          assert meta["versionCode"] == 1 and meta["versionName"] == "1.0.0.0"
+          assert meta["versionCode"] == 2 and meta["versionName"] == "1.0.0.0"
           assert meta["hostLibraries"]["libc++_shared.so"] == "7466ed097631a564ed6bff0b47768caa76bf03270d2047b5a65c03f497b824df"
           assert sorted(p["path"] for p in meta["files"]) == ["lib/arm64-v8a/libmpv.so", "lib/arm64-v8a/libplayer.so"]
           for n in ("lib/arm64-v8a/libmpv.so", "lib/arm64-v8a/libplayer.so"):
