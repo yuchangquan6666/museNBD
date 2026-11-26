@@ -177,7 +177,9 @@ Member transplants (fields/methods copied from old into new class):
   `setVideoAspectRatioOverride`, `setBackendPlayer`,
   `dispatchDiscMenuTouchEvent`, `setDiscMenuController`,
   `applyVideoTransform`, `lambda$animateVideoTransform$1`,
-  `access$100`, `access$102`.
+  `access$100`, `access$102`, `access$202` (5.8.14: `PlayerView$1` calls
+  `access$202` when the transform animation ends -- it was missing from
+  the 5.8.13 merge and crashed with NoSuchMethodError; see below).
 - `PlayerSeekView`: field `durationSupplier`, method
   `setDurationSupplier`.
 
@@ -192,13 +194,23 @@ Verification after transplant (all in the driver output):
   `setMatroskaExtractorFlagsForHttpSources` present in the merged
   AARs (javap);
 - the remaining old-only members (`lambda$onImageAvailable$2` and the
-  other synthetic `access$*` methods) have zero host references —
-  they are compiler-generated, callable only from within their own
-  class, and no transplanted method calls them.
+  other synthetic `access$*` methods except `access$202`) have zero host
+  references — they are compiler-generated, callable only from within
+  their own class, and no transplanted method calls them. (`access$202`
+  is the exception that proves the rule: `PlayerView$1.onAnimationEnd`
+  DOES call it, which is why 5.8.13 crashed and 5.8.14 transplants it.
+  The claim "zero references" is now checked mechanically, not by
+  inspection: `scripts/transplant_ref_check.py --jar <merged jars>
+  --android-jar <compileSdk android.jar>` resolves every method/field
+  reference in the merged jars, including references made BY transplanted
+  classes themselves. Calibration: the 5.8.13 merged ui jar FAILs with
+  exactly 1 (`PlayerView$1 -> PlayerView.access$202`); the 5.8.14 merged
+  jar PASSes with 0. The same script in `--apk` mode checks a finished
+  APK's dex files the same way.)
 - post-transplant AARs: common 669,790 B sha256 `c5311e47…`,
-  extractor 1,098,408 B sha256 `b492bd04…`, ui 371,176 B sha256
-  `bc70f9a9…`; all sidecars and both `.module` aar entries verified
-  matching.
+  extractor 1,098,408 B sha256 `b492bd04…`, ui 371,195 B sha256
+  `6e3a8c9e…` (5.8.14; was 371,176 B / `bc70f9a9…` in 5.8.13);
+  all sidecars and both `.module` aar entries verified matching.
 
 ## Re-publishing
 
