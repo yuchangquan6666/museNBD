@@ -40,18 +40,22 @@ public class UrlUtil {
         };
     }
 
-    // 5.8.18.6: file:// 中文路径双重编码修法。存量地址已是 %E5%8F%8C%E6%8B%BC 形，
+    // 5.8.18.7: file:// 中文路径双重编码修法（5.8.18.6 返工）。存量地址已是 %E5%8F%8C%E6%8B%BC 形，
     // 旧写法直接 Uri.encode 会把 % 再编成 %25，Nano 只解一次，到 Local.getFile
     // 的路径里目录名成字面 "%E5%8F%8C%E6%8B%BC" → 404。先 Uri.decode 归一成
     // 明文再 Uri.encode，单次编码；已编码形与未编码原始中文形同归一结果；
-    // 纯 ASCII 地址 decode/encode 均为恒等，与旧版输出一字同；非法 % 序列
-    // decode 抛错时回退原串再编，不崩。
+    // 纯 ASCII 地址 decode/encode 均为恒等，与旧版输出一字同。
+    // 哨兵回退（真实生效，不靠 decode 抛错）：Uri.decode = UriCodec.decode(...,
+    // throwOnFailure=false)，非法 % 序列永不抛错，而是写 U+FFFD 并把 % 连同后
+    // 2 字符整个吞掉；合法 %XX 拼不出合法 UTF-8（如字面 %E5）同样解出 U+FFFD。
+    // 故 decode 后若出现原串没有的 U+FFFD，即按原串直接 Uri.encode（旧行为），
+    // 裸 % 文件名（100%ZZ、50%OFF.json 等）与旧逻辑输出一字同，不崩、不丢字符。
     private static String encodeFilePath(String path) {
-        try {
-            return Uri.encode(Uri.decode(path), "/");
-        } catch (Exception e) {
+        String decoded = Uri.decode(path);
+        if (decoded.indexOf('\uFFFD') != -1 && path.indexOf('\uFFFD') == -1) {
             return Uri.encode(path, "/");
         }
+        return Uri.encode(decoded, "/");
     }
 
     public static String fixHeader(String key) {
