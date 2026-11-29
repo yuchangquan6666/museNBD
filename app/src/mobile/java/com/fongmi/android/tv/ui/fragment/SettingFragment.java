@@ -163,7 +163,7 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
         config.update();
         switch (config.getType()) {
             case 0:
-                VodConfig.load(config, getCallback());
+                VodConfig.load(config, getCallback(), "reselect");
                 break;
             case 1:
                 LiveConfig.load(config, getCallback());
@@ -362,7 +362,7 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
     }
 
     private void initConfig() {
-        VodConfig.get().init().load(getCallback());
+        VodConfig.get().init().loadSource("initConfig").load(getCallback());
         LiveConfig.get().init().load();
         WallConfig.get().init().load();
     }

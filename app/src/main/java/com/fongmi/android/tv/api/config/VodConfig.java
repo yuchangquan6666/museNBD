@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.api.config;
 
 import android.text.TextUtils;
+import android.util.Log;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.api.loader.BaseLoader;
@@ -68,11 +69,22 @@ public class VodConfig extends BaseConfig {
     }
 
     public static void load(Config config, Callback callback) {
-        get().clear().config(config).load(callback);
+        load(config, callback, null);
+    }
+
+    // source：reselect／sync／keep／receive 等调用方自报的来源；不传即沿用上次的设定值
+    public static void load(Config config, Callback callback, String source) {
+        VodConfig vod = get().clear().config(config);
+        if (source != null) vod.loadSource(source);
+        vod.load(callback);
+        Log.d(TAG, "muse_cfg_load static source=" + vod.loadSource + " url=" + urlSummary(config == null ? null : config.getUrl()) + " taskId=" + vod.currentTaskId());
     }
 
     public VodConfig init() {
-        return config(Config.vod());
+        VodConfig result = config(Config.vod());
+        // 行在不在用 id 判：查不到行时 vod() 返回 create(0) 临时对象（id 为 0，未入库）
+        Log.d(TAG, "muse_cfg_vod init rowFound=" + (getConfig().getId() != 0) + " urlEmpty=" + TextUtils.isEmpty(getConfig().getUrl()));
+        return result;
     }
 
     public VodConfig config(Config config) {
@@ -125,6 +137,8 @@ public class VodConfig extends BaseConfig {
 
     @Override
     protected void load(Config config) throws Throwable {
+        // null 态守卫：空地址不再流到 Decoder.load 里抛无文案 NPE（此前静默，只剩 logcat 能看到）
+        if (config == null || TextUtils.isEmpty(config.getUrl())) throw new Exception("配置地址为空，未选择配置文件，请先选择配置文件");
         boolean node = NodeRuntime.isConfig(config.getUrl());
         NodeRuntime runtime = NodeRuntime.get();
         if (!node) runtime.clear();

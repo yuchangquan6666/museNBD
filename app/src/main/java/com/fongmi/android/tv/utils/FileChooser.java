@@ -14,6 +14,7 @@ import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.text.TextUtils;
+import android.util.Log;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
@@ -116,8 +117,13 @@ public final class FileChooser {
         if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) getFileUri(result.getData().getData(), callback);
     }
 
+    public static void getFileUri(ActivityResult result, Consumer<Uri> callback, Runnable onFailure) {
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) getFileUri(result.getData().getData(), callback, onFailure);
+    }
+
     public static void getFileUri(@Nullable Uri uri, Consumer<Uri> callback) {
-        getFileUri(uri, callback, () -> {});
+        // 默认 onFailure 不再是空实现：调用方没传处理时至少留一行日志，失败不再彻底静默
+        getFileUri(uri, callback, () -> Log.w("muse_cfg_file", "getFileUri failed, caller gave no onFailure handler"));
     }
 
     public static void getFileUri(@Nullable Uri uri, Consumer<Uri> callback, Runnable onFailure) {

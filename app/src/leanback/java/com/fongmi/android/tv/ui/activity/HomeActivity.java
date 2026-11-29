@@ -230,7 +230,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     }
 
     private void initConfig() {
-        VodConfig.get().init().load(getCallback());
+        VodConfig.get().init().loadSource("initConfig").load(getCallback());
         LiveConfig.get().init().load();
         WallConfig.get().init();
     }
@@ -418,7 +418,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onCastEvent(CastEvent event) {
         if (VodConfig.get().getConfig().equals(event.config())) VideoActivity.cast(this, event.history());
-        else VodConfig.load(event.config(), getCallback(event));
+        else VodConfig.load(event.config(), getCallback(event), "receive");
     }
 
     private Callback getCallback(CastEvent event) {

@@ -3,6 +3,7 @@ package com.fongmi.android.tv.ui.dialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 
@@ -21,6 +22,7 @@ import com.fongmi.android.tv.event.ServerEvent;
 import com.fongmi.android.tv.impl.ConfigListener;
 import com.fongmi.android.tv.ui.custom.CustomTextListener;
 import com.fongmi.android.tv.utils.FileChooser;
+import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -29,6 +31,8 @@ import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
 public class ConfigDialog extends BaseAlertDialog {
+
+    private static final String TAG = "muse_cfg_dialog";
 
     private DialogConfigBinding binding;
     private boolean append = true;
@@ -132,11 +136,27 @@ public class ConfigDialog extends BaseAlertDialog {
     private void onPositive(View view) {
         String name = binding.name.getText().toString().trim();
         String text = binding.text.getText().toString().trim();
+        if (isDeadUrl(text)) {
+            Log.w(TAG, "muse_cfg_dead_url blocked type=" + type);
+            Notify.show(R.string.muse_cfg_dead_url);
+            return;
+        }
         if (edit) Config.find(url, type).url(text).update();
         if (text.isEmpty()) Config.delete(url, type);
         if (name.isEmpty()) ((ConfigListener) requireActivity()).setConfig(Config.find(text, type));
         else ((ConfigListener) requireActivity()).setConfig(Config.find(text, name, type));
         dismiss();
+    }
+
+    // 死地址拦截（同 mobile 版）：栏内地址与打开时的原地址相同、且当前一条站／直播都没加载出来时
+    // 确定键不再原样提交；wall（type 2）没有公开的“已加载”状态可查，不拦截
+    private boolean isDeadUrl(String text) {
+        if (TextUtils.isEmpty(text) || !text.equals(url)) return false;
+        return switch (type) {
+            case 0 -> VodConfig.get().getSites().isEmpty();
+            case 1 -> LiveConfig.get().getLives().isEmpty();
+            default -> false;
+        };
     }
 
     private void onNegative(View view) {
@@ -164,7 +184,13 @@ public class ConfigDialog extends BaseAlertDialog {
         EventBus.getDefault().unregister(this);
     }
 
-    private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> FileChooser.getFileUri(result, this::setConfig));
+    private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> FileChooser.getFileUri(result, this::setConfig, this::onFileOpenFailed));
+
+    private void onFileOpenFailed() {
+        // 物化失败要大声：对话框留在原地不 dismiss，提示用户换位置重选，并写日志
+        Log.e(TAG, "muse_cfg_file open failed, dialog kept open");
+        Notify.show(R.string.muse_cfg_file_open_retry);
+    }
 
     private void setConfig(Uri uri) {
         if (!isAdded()) return;

@@ -280,7 +280,7 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
                 Notify.show(msg);
                 showContent();
             }
-        });
+        }, "reselect");
     }
 
     @Override

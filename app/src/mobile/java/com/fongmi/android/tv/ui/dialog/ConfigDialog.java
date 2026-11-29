@@ -4,6 +4,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 
@@ -22,10 +23,13 @@ import com.fongmi.android.tv.databinding.DialogConfigBinding;
 import com.fongmi.android.tv.impl.ConfigListener;
 import com.fongmi.android.tv.ui.custom.CustomTextListener;
 import com.fongmi.android.tv.utils.FileChooser;
+import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public class ConfigDialog extends BaseAlertDialog {
+
+    private static final String TAG = "muse_cfg_dialog";
 
     private DialogConfigBinding binding;
     private boolean append = true;
@@ -128,13 +132,35 @@ public class ConfigDialog extends BaseAlertDialog {
     private void onPositive(DialogInterface dialog, int which) {
         String url = binding.url.getText().toString().trim();
         String name = binding.name.getText().toString().trim();
+        if (isDeadUrl(url)) {
+            Log.w(TAG, "muse_cfg_dead_url blocked type=" + type);
+            Notify.show(R.string.muse_cfg_dead_url);
+            return;
+        }
         if (edit) Config.find(ori, type).url(url).name(name).update();
         if (url.isEmpty()) Config.delete(ori, type);
         ((ConfigListener) requireParentFragment()).setConfig(Config.find(url, type));
         dismiss();
     }
 
-    private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> FileChooser.getFileUri(result, this::setConfig));
+    // 死地址拦截：栏内地址与打开对话框时的原地址相同、且当前一条站／直播都没加载出来时，
+    // 确定键不再原样提交这条已知失败的地址；wall（type 2）没有公开的“已加载”状态可查，不拦截
+    private boolean isDeadUrl(String url) {
+        if (TextUtils.isEmpty(url) || !url.equals(ori)) return false;
+        return switch (type) {
+            case 0 -> VodConfig.get().getSites().isEmpty();
+            case 1 -> LiveConfig.get().getLives().isEmpty();
+            default -> false;
+        };
+    }
+
+    private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> FileChooser.getFileUri(result, this::setConfig, this::onFileOpenFailed));
+
+    private void onFileOpenFailed() {
+        // 物化失败要大声：对话框留在原地不 dismiss，提示用户换位置重选，并写日志
+        Log.e(TAG, "muse_cfg_file open failed, dialog kept open");
+        Notify.show(R.string.muse_cfg_file_open_retry);
+    }
 
     private void setConfig(Uri uri) {
         if (!isAdded()) return;

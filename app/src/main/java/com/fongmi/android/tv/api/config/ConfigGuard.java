@@ -49,7 +49,7 @@ public final class ConfigGuard {
         lastReloadMs = now;
         Log.d(TAG, "reload source=" + source);
         Notify.show(R.string.muse_config_auto_reloading);
-        VodConfig.get().init().load(new ReloadCallback(source));
+        VodConfig.get().init().loadSource("guard:" + source).load(new ReloadCallback(source));
     }
 
     private static final class ReloadCallback extends Callback {

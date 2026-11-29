@@ -403,6 +403,8 @@
     <string name="error_config_get">Configuration get failed</string>
     <string name="error_spider_load">Unable to load crawler</string>
     <string name="error_file_open">Unable to open file</string>
+    <string name="muse_cfg_file_open_retry">文件打不开，请换个位置重选</string>
+    <string name="muse_cfg_dead_url">这就是刚才失败的那条地址，请先用文件图标重选</string>
     <string name="error_file_save">Unable to save file</string>
     <string name="error_play_next">It\'s the last episode!</string>
     <string name="error_play_prev">It\'s the first episode!</string>

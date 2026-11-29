@@ -79,7 +79,7 @@ public class ReceiveDialog extends BaseBottomSheetDialog {
             dismiss();
         } else {
             showProgress();
-            VodConfig.load(event.config(), getCallback());
+            VodConfig.load(event.config(), getCallback(), "receive");
         }
     }
 

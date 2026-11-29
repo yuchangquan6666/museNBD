@@ -65,7 +65,7 @@ public class KeepActivity extends BaseActivity implements KeepAdapter.OnClickLis
             public void error(String msg) {
                 Notify.show(msg);
             }
-        });
+        }, "keep");
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)

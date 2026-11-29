@@ -189,7 +189,7 @@ public class Action implements Process {
             History.sync(targets);
             RefreshEvent.history();
         } else {
-            VodConfig.load(config, getCallback(targets, force, config.getId()));
+            VodConfig.load(config, getCallback(targets, force, config.getId()), "sync");
         }
     }
 
@@ -213,7 +213,7 @@ public class Action implements Process {
         List<Keep> targets = Keep.arrayFrom(params.get("targets"));
         List<Config> configs = Config.arrayFrom(params.get("configs"));
         if (TextUtils.isEmpty(VodConfig.getUrl()) && !configs.isEmpty()) {
-            VodConfig.load(Config.find(configs.get(0)), getCallback(configs, targets, force));
+            VodConfig.load(Config.find(configs.get(0)), getCallback(configs, targets, force), "sync");
         } else {
             if (force) Keep.deleteAll();
             Keep.sync(configs, targets);
