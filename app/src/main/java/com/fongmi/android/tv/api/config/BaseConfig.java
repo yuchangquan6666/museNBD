@@ -161,8 +161,9 @@ abstract class BaseConfig {
                 };
                 if (prefix != null) msg = prefix + msg;
             }
+            String finalMsg = msg;
             App.post(() -> {
-                if (taskId.get() == id) callback.error(msg);
+                if (taskId.get() == id) callback.error(finalMsg);
             });
         }
         if (taskId.get() == id) postEvent();
