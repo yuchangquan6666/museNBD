@@ -89,13 +89,13 @@ public final class MpvDecodeDiagnostics {
         String decoder = null;
         try {
             decoder = MPVLib.getMediaCodecDecoderName();
-        } catch (RuntimeException ignored) {
+        } catch (Throwable ignored) {
         }
         if (decoder != null && decoder.matches("[A-Za-z0-9._-]{1,96}")) body.addProperty("mediacodec_decoder", decoder);
         long[] layout = null;
         try {
             layout = MPVLib.getMediaCodecLayout();
-        } catch (RuntimeException ignored) {
+        } catch (Throwable ignored) {
         }
         if (layout == null || layout.length != 15) return;
         long flags = layout[0];
