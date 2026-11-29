@@ -151,6 +151,16 @@ abstract class BaseConfig {
             // 空 url 也不再回空 msg：空 msg 会让 ConfigGuard／HomeActivity 的 toast 被抑制，
             // 失败在用户侧彻底静默（只剩 logcat 能看到）
             String msg = Notify.getError(R.string.error_config_get, e);
+            // 报错指明边：前缀加在整条最前面，原 toast 文案一字不动；config 为 null 或 type 未知时不加前缀
+            if (config != null) {
+                String prefix = switch (config.getType()) {
+                    case 0 -> "【点播】";
+                    case 1 -> "【直播】";
+                    case 2 -> "【壁纸】";
+                    default -> null;
+                };
+                if (prefix != null) msg = prefix + msg;
+            }
             App.post(() -> {
                 if (taskId.get() == id) callback.error(msg);
             });

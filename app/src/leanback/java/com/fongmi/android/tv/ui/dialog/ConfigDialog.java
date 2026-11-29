@@ -141,7 +141,13 @@ public class ConfigDialog extends BaseAlertDialog {
             Notify.show(R.string.muse_cfg_dead_url);
             return;
         }
-        if (edit) Config.find(url, type).url(text).update();
+        if (edit) {
+            Config.find(url, type).url(text).update();
+            // 长按编辑：原地改写之后、setConfig/load() 之前联动另一 type 的旧地址行；
+            // 必须在改写之后调，冲突分支才能看到已改好的 (newUrl,type) 行；改写之前调是错的（会把正被编辑的行当旧地址行处理）
+            // 注意：此处 url 仍是对话框打开时的原地址字段（改写只改 Config 对象的 url，不改本字段），text 为新地址
+            Config.relinkUrl(url, text);
+        }
         if (text.isEmpty()) Config.delete(url, type);
         if (name.isEmpty()) ((ConfigListener) requireActivity()).setConfig(Config.find(text, type));
         else ((ConfigListener) requireActivity()).setConfig(Config.find(text, name, type));

@@ -158,9 +158,13 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
     }
 
     private void load(Config config) {
+        // 先取旧地址：update() 之后当前行已是新地址，再取就取不到旧地址了；
+        // 联动把另一边仍指旧地址的行一起改到新地址，重选一次两边都好
+        String oldUrl = Config.currentUrl(config.getType());
         // 先把本次选择落盘为最新：加载失败/进程被杀时，下次启动仍重试新选的这一条，
         // 而不是按 time 倒序回退到旧的（文件可能已不在的）那一条
         config.update();
+        Config.relinkUrl(oldUrl, config.getUrl());
         switch (config.getType()) {
             case 0:
                 VodConfig.load(config, getCallback(), "reselect");

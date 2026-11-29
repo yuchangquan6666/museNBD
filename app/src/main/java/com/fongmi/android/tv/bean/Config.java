@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.bean;
 
 import android.text.TextUtils;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -11,6 +12,7 @@ import androidx.room.PrimaryKey;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.db.AppDatabase;
+import com.fongmi.android.tv.db.dao.ConfigDao;
 import com.github.catvod.utils.Prefers;
 import com.google.gson.annotations.SerializedName;
 import com.google.gson.reflect.TypeToken;
@@ -22,6 +24,7 @@ import java.util.List;
 @Entity(indices = @Index(value = {"url", "type"}, unique = true))
 public class Config {
 
+    private static final String TAG = "muse_cfg_relink";
     @PrimaryKey(autoGenerate = true)
     @SerializedName("id")
     private int id;
@@ -88,6 +91,50 @@ public class Config {
 
     public static void delete(String url, int type) {
         AppDatabase.get().getConfigDao().delete(url, type);
+    }
+
+    // 取当前生效行的 URL：重选时必须在 config.update() 之前调，update 后当前行已是新地址，旧地址就取不到了；取不到返回 null
+    public static String currentUrl(int type) {
+        try {
+            return switch (type) {
+                case 0 -> vod().getUrl();
+                case 1 -> live().getUrl();
+                case 2 -> wall().getUrl();
+                default -> null;
+            };
+        } catch (Throwable e) {
+            Log.w(TAG, "currentUrl type=" + type + " failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    // 重选联动：把所有 URL 仍等于旧地址的 Config 行（不限 type）一起改到新地址，只改 URL 相等的行；
+    // 目标 type 下已有新 URL 的行时删旧行，不得硬改撞 (url, type) 唯一索引；其余行 setUrl + save()，不用 update()（不改 time）
+    // 自带容错：旧地址为空／等于新地址时跳过；抛错只记一行日志，不阻断本次加载
+    public static void relinkUrl(String oldUrl, String newUrl) {
+        if (TextUtils.isEmpty(oldUrl) || TextUtils.isEmpty(newUrl) || oldUrl.equals(newUrl)) return;
+        try {
+            ConfigDao dao = AppDatabase.get().getConfigDao();
+            for (Config item : dao.findAll()) {
+                if (!oldUrl.equals(item.getUrl())) continue;
+                if (dao.find(newUrl, item.getType()) != null) delete(oldUrl, item.getType());
+                else {
+                    item.setUrl(newUrl);
+                    item.save();
+                }
+                syncPrefers(item.getType(), oldUrl, newUrl);
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "relink " + oldUrl + " -> " + newUrl + " failed: " + e.getMessage());
+        }
+    }
+
+    // Prefers 同步：live() 先读 Prefers "config_1" 再 find(url,1)，行改地址后 Prefers 仍指旧地址会使 find(旧,1)=null 回退 findOne(1)；
+    // 多 live 行且被移行非最新时，回退即取到另一行。只当 Prefers 正等于旧地址时改成新地址，不等时一律不动；
+    // vod()/wall() 不读 Prefers，三档仍按同一规则处理以保一致。删旧行分支同样要同步（存活的是目标 type 下已有的新地址行）
+    private static void syncPrefers(int type, String oldUrl, String newUrl) {
+        String key = "config_" + type;
+        if (oldUrl.equals(Prefers.getString(key))) Prefers.put(key, newUrl);
     }
 
     public static Config vod() {
