@@ -162,7 +162,10 @@ public final class MuseLogWriter implements Runnable {
         sCurrent = new File(sDir, CURRENT);
     }
 
-    /** 最近 30 分钟落盘段（全量开关开时全放行）；返回段文本，行数上限 5000。 */
+    /** 最近 30 分钟落盘段（全量开关开时全放行）；返回段文本，行数上限 5000。
+     * 5.8.18.4: 上限留给最新行——先按窗口全量过滤（旧→新，窗口守门语义不变），
+     * 再只留最后 5000 行；旧行不再先占满上限（旧版按 ROTATE_3→CURRENT 顺序边读边截，
+     * 旧行先占满 5000 行，最新行永远进不来）。 */
     public static String readSegment() {
         flushNow();
         sWindowCutoff = new SimpleDateFormat(TS_FORMAT, Locale.getDefault())
@@ -171,26 +174,33 @@ public final class MuseLogWriter implements Runnable {
         sWindowPrevDrop = false;
         sFirstTs = null;
         sLastTs = null;
-        StringBuilder sb = new StringBuilder();
-        int[] count = {0};
+        List<String> kept = new ArrayList<>();
         if (sDir != null) {
-            readFile(new File(sDir, ROTATE_3), sb, count);
-            readFile(new File(sDir, ROTATE_2), sb, count);
-            readFile(new File(sDir, ROTATE_1), sb, count);
-            readFile(new File(sDir, CURRENT), sb, count);
+            readFile(new File(sDir, ROTATE_3), kept);
+            readFile(new File(sDir, ROTATE_2), kept);
+            readFile(new File(sDir, ROTATE_1), kept);
+            readFile(new File(sDir, CURRENT), kept);
+        }
+        if (kept.size() > MAX_SEGMENT_LINES) {
+            kept = new ArrayList<>(kept.subList(kept.size() - MAX_SEGMENT_LINES, kept.size()));
+        }
+        StringBuilder sb = new StringBuilder();
+        sFirstTs = null;
+        sLastTs = null;
+        for (String line : kept) {
+            sb.append(line).append('\n');
+            noteLine(line);
         }
         return sb.toString();
     }
 
-    private static void readFile(File file, StringBuilder sb, int[] count) {
+    private static void readFile(File file, List<String> kept) {
         if (!file.exists()) return;
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
             String line;
-            while (count[0] < MAX_SEGMENT_LINES && (line = reader.readLine()) != null) {
+            while ((line = reader.readLine()) != null) {
                 if (!museKeepLine(line)) continue;
-                sb.append(line).append('\n');
-                noteLine(line);
-                count[0]++;
+                kept.add(line);
             }
         } catch (IOException ignored) {
         }
@@ -199,7 +209,7 @@ public final class MuseLogWriter implements Runnable {
     /** 窗口守门：全量全放行；窗口模式只留最近 30 分钟内的行；非时间戳行跟随上一行。 */
     static boolean museKeepLine(String line) {
         if (sFullExport) return true;
-        if (line != null && line.length() >= 19) {
+        if (line != null && line.length() >= 18) {
             String ts = timestampOf(line);
             if (ts != null) {
                 if (sWindowCutoff != null && ts.compareTo(sWindowCutoff) < 0) {
@@ -214,20 +224,24 @@ public final class MuseLogWriter implements Runnable {
         return !sWindowPrevDrop;
     }
 
-    /** 行首时间戳：BD 形 "[MM-dd HH:mm:ss.SSS]" 或 logcat threadtime 形 "MM-dd HH:mm:ss.SSS"。 */
+    /** 行首时间戳：BD 形 "[MM-dd HH:mm:ss.SSS]" 或 logcat threadtime 形 "MM-dd HH:mm:ss.SSS"（18 位）。
+     * 5.8.18.4: threadtime 下标旧版全错（判 5=='-'、10==' '、13==':'，实际 5 是空格、10 是分钟个位、
+     * 13 是秒个位），substring(0,19) 还多含一位空格，导致所有行都返回 null、窗口守门全死；
+     * 现按 2=='-'、5==' '、8==':'、11==':'、14=='.' 判，取 substring(0,18)。BD 分支保持不动。 */
     private static String timestampOf(String line) {
         if (line.charAt(0) == '[' && line.length() >= 20 && Character.isDigit(line.charAt(1))) {
             return line.substring(1, 20);
         }
-        if (line.length() >= 19 && Character.isDigit(line.charAt(0)) && line.charAt(2) == '-'
-                && line.charAt(5) == '-' && line.charAt(10) == ' ' && line.charAt(13) == ':') {
-            return line.substring(0, 19);
+        if (line.length() >= 18 && Character.isDigit(line.charAt(0)) && line.charAt(2) == '-'
+                && line.charAt(5) == ' ' && line.charAt(8) == ':' && line.charAt(11) == ':'
+                && line.charAt(14) == '.') {
+            return line.substring(0, 18);
         }
         return null;
     }
 
     private static void noteLine(String line) {
-        if (line.length() < 19) return;
+        if (line.length() < 18) return;
         String ts = timestampOf(line);
         if (ts == null) return;
         if (sFirstTs == null) sFirstTs = ts;
