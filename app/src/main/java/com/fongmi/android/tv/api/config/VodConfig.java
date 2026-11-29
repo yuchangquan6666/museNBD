@@ -23,10 +23,12 @@ import com.github.catvod.utils.Decoder;
 import com.github.catvod.utils.Json;
 import com.google.gson.JsonObject;
 
+import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -187,11 +189,19 @@ public class VodConfig extends BaseConfig {
         Config.delete(config.getUrl());
     }
 
-    private void parseConfig(Config config, JsonObject object) {
+    private void parseConfig(Config config, JsonObject object) throws Throwable {
         initList(object);
-        initLive(config, object);
-        initWall(config, object);
+        // P3 顺序：点播先落袋，直播后跑；P2 容错：直播段失败只跳过直播，
+        // 不拖垮点播（主控裁决 2026-11-29：改变“配置加载失败即整体失败”的旧语义）
         initSite(config, object);
+        initWall(config, object);
+        try {
+            initLive(config, object);
+        } catch (Throwable e) {
+            if (e instanceof InterruptedException || e instanceof InterruptedIOException || e instanceof CancellationException) throw e;
+            LiveConfig.get().getLives().clear();
+            Log.w(TAG, "muse_cfg_live_skip spider failed, live section skipped: " + e.getMessage());
+        }
         initParse(config, object);
         config.setLogo(Json.safeString(object, "logo"));
         config.setAssrt(Json.safeString(object, "assrt"));

@@ -54,6 +54,7 @@ import okhttp3.Call;
 import okhttp3.Headers;
 import okhttp3.Request;
 import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 public final class Download implements AutoCloseable {
 
@@ -518,7 +519,14 @@ public final class Download implements AutoCloseable {
     private long validateResponse(Response response) throws IOException {
         if (!response.isSuccessful()) {
             if (response.code() == 416) discardPartial();
-            throw new IOException("HTTP " + response.code() + " " + response.message());
+            // 诊断：错误响应体（如本地服务回的 File not found）以前被直接丢掉，
+            // 只剩裸 HTTP 码；peekBody 只读一份拷贝，不消耗原 body
+            String body = "";
+            try (ResponseBody peek = response.peekBody(1024)) {
+                body = peek.string().trim();
+            } catch (Throwable ignored) {
+            }
+            throw new IOException("HTTP " + response.code() + " " + response.message() + (body.isEmpty() ? "" : " body=" + body));
         }
         long responseLength = original.method().equals("HEAD") ? -1 : response.body().contentLength();
         if (!resume) {

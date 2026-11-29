@@ -2,6 +2,7 @@ package com.fongmi.android.tv.api.loader;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.util.Log;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.exception.SpiderLoadException;
@@ -38,6 +39,8 @@ import dalvik.system.DexClassLoader;
 import dalvik.system.DexFile;
 
 public class JarLoader extends SpiderLoader {
+
+    private static final String TAG = JarLoader.class.getSimpleName();
 
     private final ConcurrentHashMap<String, DexClassLoader> loaders;
     private final ConcurrentHashMap<String, Method> methods;
@@ -119,13 +122,20 @@ public class JarLoader extends SpiderLoader {
     }
 
     private void loadJar(String key, String jar) {
+        String raw = jar;
         String[] texts = jar.split(";md5;");
         String md5 = texts.length > 1 ? texts[1].trim() : "";
         if (md5.startsWith("http")) md5 = OkHttp.string(md5).trim();
         jar = texts[0];
+        Log.d(TAG, "muse_jar_load raw=" + raw + " url=" + jar + " md5=" + (md5.isEmpty() ? "none" : "present"));
         if (!md5.isEmpty() && Crypto.equals(Path.jar(jar), md5)) load(key, Path.jar(jar));
-        else if (jar.startsWith("http")) load(key, Download.create(jar, Path.jar(jar)).get());
-        else if (jar.startsWith("file")) load(key, Path.local(jar));
+        else if (jar.startsWith("http")) {
+            try {
+                load(key, Download.create(jar, Path.jar(jar)).get());
+            } catch (RuntimeException e) {
+                throw new RuntimeException("muse_jar_load url=" + jar + " md5=" + (md5.isEmpty() ? "none" : "present") + " err=" + e.getMessage(), e);
+            }
+        } else if (jar.startsWith("file")) load(key, Path.local(jar));
     }
 
     public DexClassLoader dex(String jar) {
