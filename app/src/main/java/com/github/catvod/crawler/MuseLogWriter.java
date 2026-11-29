@@ -15,6 +15,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 5.8.15: 环形落盘精简版（照抄 BD MuseLogWriter，阈值以 BD tree_6340 smali 为准逐行核实）。
@@ -248,6 +249,46 @@ public final class MuseLogWriter implements Runnable {
         sLastTs = ts;
     }
 
+    /** 5.8.18.5: 行首时间戳公开读口（供 MuseLogExport 环过滤用）；空行／短行返回 null，不抛。 */
+    public static String timestampOfLine(String line) {
+        if (line == null || line.length() < 18) return null;
+        return timestampOf(line);
+    }
+
+    /** 5.8.18.5: 导出时刻前 30 分钟的窗口 cutoff（与 readSegment 同口径，供内存环过滤用）。 */
+    public static String windowCutoffNow() {
+        return new SimpleDateFormat(TS_FORMAT, Locale.getDefault())
+                .format(new Date(System.currentTimeMillis() - WINDOW_MS));
+    }
+
+    /**
+     * 5.8.18.5: 无状态窗口过滤（供 MuseLogExport 内存环用，与 readSegment 落盘段同口径、
+     * 同规则：带时间戳行早于 cutoff 即丢；无时间戳行跟随上一行）。
+     * 就地过滤列表并返回丢弃行数；不碰 sWindow* 静态计数，落盘段的丢弃数不被环污染。
+     */
+    public static int filterWindowInPlace(List<String> lines, String cutoff) {
+        boolean prevDrop = false;
+        int dropped = 0;
+        List<String> kept = new ArrayList<>();
+        for (String line : lines) {
+            String ts = timestampOfLine(line);
+            if (ts != null) {
+                if (cutoff != null && ts.compareTo(cutoff) < 0) {
+                    dropped++;
+                    prevDrop = true;
+                    continue;
+                }
+                prevDrop = false;
+                kept.add(line);
+            } else if (!prevDrop) {
+                kept.add(line);
+            }
+        }
+        lines.clear();
+        lines.addAll(kept);
+        return dropped;
+    }
+
     @Override
     public void run() {
         if (sDir == null) return;
@@ -257,7 +298,14 @@ public final class MuseLogWriter implements Runnable {
         while (true) {
             try {
                 if (sQueue == null) return;
-                String first = sQueue.take();
+                String first = sQueue.poll(FLUSH_INTERVAL_MS, TimeUnit.MILLISECONDS);
+                if (first == null) {
+                    // 5.8.18.5: 与行到来无关的定时刷盘——流静下来时 poll 超时即 flushNow()，
+                    // 尾巴（不足 500 行）不再滞留 8KB 缓冲等下一批行；旧版堵在 take() 上永不看表，
+                    // 24 行尾巴随旧进程一起丢（见 NBD_LOGFEED_AND_CONFIG_20261129 §1.3）。
+                    flushNow();
+                    continue;
+                }
                 List<String> batch = new ArrayList<>();
                 batch.add(first);
                 sQueue.drainTo(batch, DRAIN_BATCH);

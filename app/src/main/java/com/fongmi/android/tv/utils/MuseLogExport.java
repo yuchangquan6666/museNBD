@@ -22,11 +22,14 @@ import com.github.catvod.crawler.MuseLogWriter;
 import com.github.catvod.utils.Task;
 import com.google.gson.JsonObject;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -47,8 +50,8 @@ import java.util.regex.Pattern;
  * 红线：
  * - 只读 PlaybackLog.getLastError()（深拷贝不清空），绝不调 ExoPlaybackLog.snapshot()
  *  （读后清空 lastError，会与 /log/info 抢读互清）。
- * - 导出绝不停用户正在用的 LAN 会话：会话已在跑时只读不 stop；未跑时才临时
- *   start()，读完只停自己起的那个（凭 code 校验，stop(code) 不匹配即抛，不碰他人会话）。
+ * - 导出绝不停用户正在用的 LAN 会话：会话已在跑时只读不 stop；未跑时不再临时
+ *   start()（5.8.18.5：直接读一次 logcat，不建会话），读完不碰他人会话。
  */
 public final class MuseLogExport {
 
@@ -58,9 +61,15 @@ public final class MuseLogExport {
     private static final Pattern SENS3 = Pattern.compile("(?i)((?:Cookie|Authorization):\\s*)[^\\r\\n]*");
     private static final Pattern SENS4 = Pattern.compile("(?i)((\"(?:access[_-]?token|refresh[_-]?token|api[_-]?key|password|passwd|secret|token|key|auth|sign)\"\\s*:\\s*\"))[^\"]*");
 
-    /** 临时会话等首批行上限 2 秒（LogSession 启动即回放最近 500 行）。 */
-    private static final long TEMP_SESSION_WAIT_MS = 2000;
-    private static final long TEMP_SESSION_POLL_MS = 100;
+    /** 5.8.18.5: 直接读 logcat 一次的上限（-t 500 只 dump 即退；超时未退则取已读到的行返回）。 */
+    private static final long DIRECT_LOGCAT_TIMEOUT_MS = 5000;
+
+    /** 5.8.18.5: 环诊断快照（logSection 内写、buildExportText 头内读；导出头自带 S2 判别式）。 */
+    private static boolean sRingSessionRunning;
+    private static String sRingError = "";
+    private static int sRingRawLines;
+    private static boolean sRingSawMain;
+    private static int sRingWindowDropped;
 
     private MuseLogExport() {
     }
@@ -123,6 +132,9 @@ public final class MuseLogExport {
     }
 
     static String buildExportText() {
+        // 5.8.18.5: 日志段先跑——环诊断快照（会话是否在跑／getError／回放原始行数／
+        // 是否见过 beginning of main／环窗口外丢弃数）由 logSection 写好，头里才能印出来。
+        String log = logSection();
         StringBuilder sb = new StringBuilder();
         sb.append("MuseNBD 日志 ").append(DebugLogStore.getBuildTag()).append('\n');
         sb.append("导出时间：").append(ts()).append('\n');
@@ -131,10 +143,17 @@ public final class MuseLogExport {
         sb.append("系统：Android ").append(Build.VERSION.RELEASE).append(" (sdk ").append(Build.VERSION.SDK_INT).append(')').append('\n');
         sb.append("ABI：").append(String.join(", ", Build.SUPPORTED_ABIS)).append('\n');
         sb.append("包名：").append(App.get().getPackageName()).append('\n');
+        // 5.8.18.5: 导出自带喂入诊断（S2 判别式，四项齐了不用再猜：会话是否在跑、getError()、
+        // 回放前环的原始行数、环里是否出现过 "--------- beginning of main"、环窗口外丢弃数）。
+        sb.append("日志喂入诊断：LogSession在跑=").append(sRingSessionRunning ? "是" : "否")
+                .append(" getError=").append(sRingError.isEmpty() ? "（无）" : sRingError)
+                .append(" 环回放原始=").append(sRingRawLines).append("行")
+                .append(" 含beginning of main=").append(sRingSawMain ? "是" : "否")
+                .append(" 环窗口外丢弃=").append(sRingWindowDropped).append("行\n");
         sb.append("\n== 诊断 ==\n");
         sb.append(diagnosticSection());
         sb.append("\n== 日志（最近 30 分钟） ==\n");
-        sb.append(logSection());
+        sb.append(log);
         return desensitize(sb.toString());
     }
 
@@ -199,6 +218,17 @@ public final class MuseLogExport {
         sb.append("，窗口外丢弃 ").append(MuseLogWriter.getWindowDropped()).append(" 行，队列溢出 ").append(MuseLogWriter.getOverflow()).append(" 行\n");
         sb.append(disk);
         List<String> ring = readRingLines();
+        // 5.8.18.5: 环诊断快照（回放前原始行数、是否见过 beginning of main）＋窗口过滤
+        // （与落盘段同口径：导出时刻前 30 分钟，MuseLogWriter.filterWindowInPlace）。
+        sRingRawLines = ring.size();
+        sRingSawMain = false;
+        for (String line : ring) {
+            if (line.contains("--------- beginning of main")) {
+                sRingSawMain = true;
+                break;
+            }
+        }
+        sRingWindowDropped = MuseLogWriter.filterWindowInPlace(ring, MuseLogWriter.windowCutoffNow());
         Set<String> diskSet = new HashSet<>();
         if (!disk.isEmpty()) for (String line : disk.split("\n")) diskSet.add(line);
         int added = 0;
@@ -208,41 +238,36 @@ public final class MuseLogExport {
             ringSb.append(line).append('\n');
             added++;
         }
-        sb.append("内存环补位：").append(added).append(" 行（已去重落盘段重叠行）\n");
+        sb.append("内存环补位：").append(added).append(" 行（已去重落盘段重叠行，窗口外丢弃 ").append(sRingWindowDropped).append(" 行）\n");
         sb.append(ringSb);
-        if (diskLines == 0 && added == 0) sb.append("（暂无日志：落盘只在 LAN 日志会话期间写入；导出时临时会话回放最近 500 行）\n");
+        if (diskLines == 0 && added == 0) sb.append("（暂无日志：落盘只在 LAN 日志会话期间写入；导出直接读 logcat，未带回任何行）\n");
         return sb.toString();
     }
 
-    /** 读 LogSession 内存环；会话在跑只读不 stop，未跑则临时起一个、读完只停自己起的。 */
+    /**
+     * 读 LogSession 内存环；会话在跑只读不 stop，未跑则直接读一次 logcat（不启动会话）。
+     * 5.8.18.5: 导出不再依赖会话——旧版未跑时临时 start()，回放只来自临时会话且读完即停，
+     * 自 09:25:25 之后再没喂过盘；现直接读 logcat，LAN /log 会话本身的行为一字不动。
+     */
     private static List<String> readRingLines() {
+        try {
+            LogSession session = LogSession.get();
+            sRingSessionRunning = session.isRunning();
+            sRingError = session.getError();
+            if (sRingSessionRunning) return readSessionRing(session);
+            return readLogcatOnce();
+        } catch (Exception ignored) {
+            return new ArrayList<>();
+        }
+    }
+
+    /** 会话在跑：只读不 stop（旧 readRingLines 的会话分支，原样保留）。 */
+    private static List<String> readSessionRing(LogSession session) {
         List<String> lines = new ArrayList<>();
-        LogSession session = LogSession.get();
-        boolean ownSession = false;
         String code = "";
         try {
-            if (!session.isRunning()) {
-                session.start();
-                ownSession = true;
-            }
             code = session.getCode();
             if (code.isEmpty()) return lines;
-            long deadline = System.currentTimeMillis() + TEMP_SESSION_WAIT_MS;
-            while (ownSession) {
-                try {
-                    LogSession.Snapshot first = session.read(code, null);
-                    if (!first.lines().isEmpty()) break;
-                } catch (Exception ignored) {
-                    break;
-                }
-                if (System.currentTimeMillis() >= deadline) break;
-                try {
-                    Thread.sleep(TEMP_SESSION_POLL_MS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
             String cursor = null;
             while (true) {
                 LogSession.Snapshot snap = session.read(code, cursor);
@@ -251,14 +276,44 @@ public final class MuseLogExport {
                 cursor = String.valueOf(snap.next());
             }
         } catch (Exception ignored) {
-        } finally {
-            if (ownSession && !code.isEmpty()) {
-                try {
-                    if (session.isRunning() && session.getCode().equals(code)) session.stop(code);
-                } catch (Exception ignored) {
-                }
-            }
         }
         return lines;
+    }
+
+    /**
+     * 5.8.18.5: 无会话时导出直接读一次 logcat（-t 500 只 dump 即退，不跟随、不建会话；
+     * 500 与 LogSession.INITIAL_TAIL_LINES 同值）。
+     * 读线程加 5 秒 join 上限：logcat 正常数百毫秒即退；超时则取已读到的行返回，
+     * 读线程置 daemon 不卡导出。读到的每行都 offer 进 MuseLogWriter
+     * （保持旧临时会话“导出喂落盘”的副作用）。
+     */
+    private static List<String> readLogcatOnce() {
+        List<String> lines = Collections.synchronizedList(new ArrayList<>());
+        Thread reader = new Thread(() -> {
+            Process process = null;
+            try {
+                process = new ProcessBuilder("/system/bin/logcat", "-b", "main", "-b", "system", "-b", "crash",
+                        "-v", "threadtime", "-t", "500", "*:V")
+                        .redirectErrorStream(true).start();
+                try (BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = in.readLine()) != null) {
+                        lines.add(line);
+                        MuseLogWriter.offer(line);
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (process != null) process.destroy();
+            }
+        }, "MuseLogcatOnce");
+        reader.setDaemon(true);
+        reader.start();
+        try {
+            reader.join(DIRECT_LOGCAT_TIMEOUT_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return new ArrayList<>(lines);
     }
 }
