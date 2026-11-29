@@ -1,26 +1,44 @@
-// Source: rebuilt from the classes.jar bytecode of lib-media3-fork-effect-release.aar
-// (deleted in A8 R1: its manifest namespace androidx.media3.effect clashed with
-// stock media3-effect 1.11.0, CI run 43572567412). No upstream source exists for
-// these classes in FongMi/media or FongMi/TV (see A8_DESIGN §7.3).
-// Bytecode-level equivalence verified with javap -c: 5/5 IDENTICAL
-// (see A8_DESIGN §7.4(ii)).
+// Port of BD's DetailAdjustEffect (tree_6352
+// smali_classes4/com/fongmi/android/tv/player/effect/video/DetailAdjustEffect.smali,
+// 106 lines), moved to package androidx.media3.effect so it implements the real
+// androidx.media3.effect.GlEffect. The NBD shadow class only implemented bare
+// androidx.media3.common.Effect, which DefaultVideoFrameProcessor rejects with
+// IllegalArgumentException (error 7001).
+// Visibility note: setProfile() is public here (BD: package-private, same package
+// as its caller; NBD's caller ExoVideoEffectController lives in another package);
+// isDetailNoOp() was made public on VideoEffectProfile for the same reason.
 
 package androidx.media3.effect;
 
-import androidx.media3.common.Effect;
+import android.content.Context;
 
-public final class DetailAdjustEffect implements Effect {
+import androidx.media3.common.VideoFrameProcessingException;
 
-    private VideoAdjustment adjustment;
+import com.fongmi.android.tv.player.effect.video.VideoEffectProfile;
+
+public final class DetailAdjustEffect implements GlEffect {
+
+    private volatile VideoEffectProfile profile;
 
     public DetailAdjustEffect() {
+        setProfile(VideoEffectProfile.off());
     }
 
-    public void setAdjustment(VideoAdjustment adjustment) {
-        this.adjustment = adjustment;
+    VideoEffectProfile getProfile() {
+        return profile;
     }
 
-    public VideoAdjustment getAdjustment() {
-        return adjustment;
+    @Override
+    public boolean isNoOp(int inputWidth, int inputHeight) {
+        return profile.isDetailNoOp();
+    }
+
+    public void setProfile(VideoEffectProfile profile) {
+        this.profile = profile;
+    }
+
+    @Override
+    public GlShaderProgram toGlShaderProgram(Context context, boolean useHdr) throws VideoFrameProcessingException {
+        return new DetailAdjustShaderProgram(useHdr, this);
     }
 }

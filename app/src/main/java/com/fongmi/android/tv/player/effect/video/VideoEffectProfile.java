@@ -64,11 +64,13 @@ public final class VideoEffectProfile {
         return custom(saturation, contrast, brightness, sharpness, shadowLift, gamma, 0.0f, temperature);
     }
 
-    float redGain() {
+    // 7001 移植注：以下 5 个方法在 BD 是包内可见；NBD 的 effect 类已移到
+    // androidx.media3.effect 包（跨包调用），故改为 public；语义一字不动。
+    public float redGain() {
         return temperature >= 0.0f ? 1.0f + temperature * 0.0015f : 1.0f + temperature * 0.0012f;
     }
 
-    float blueGain() {
+    public float blueGain() {
         return temperature >= 0.0f ? 1.0f - temperature * 0.0012f : 1.0f - temperature * 0.0015f;
     }
 
@@ -104,6 +106,12 @@ public final class VideoEffectProfile {
         return temperature;
     }
 
+    // 7001 移植注：DetailAdjustShaderProgram（androidx.media3.effect 包）读
+    // threshold；原类无此 getter，新增，只读透传。
+    public float getThreshold() {
+        return threshold;
+    }
+
     VideoAdjustment toAdjustment() {
         return new VideoAdjustment.Builder().setSaturation(saturation).setContrast(contrast)
                 .setBrightness(brightness).setGamma(gamma).setHue(hue).setRedGain(redGain())
@@ -115,15 +123,15 @@ public final class VideoEffectProfile {
         return isColorNoOp() && isToneNoOp() && isDetailNoOp();
     }
 
-    boolean isColorNoOp() {
+    public boolean isColorNoOp() {
         return saturation == 1.0f && contrast == 1.0f && brightness == 0.0f && redGain() == 1.0f && blueGain() == 1.0f;
     }
 
-    boolean isToneNoOp() {
+    public boolean isToneNoOp() {
         return gamma == 1.0f && hue == 0.0f;
     }
 
-    boolean isDetailNoOp() {
+    public boolean isDetailNoOp() {
         return sharpness == 0.0f && shadowLift == 0.0f;
     }
 }

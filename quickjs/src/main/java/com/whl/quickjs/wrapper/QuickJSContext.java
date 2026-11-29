@@ -7,7 +7,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 5.8.17: D 纯 Java 垫片——镜像 whl 旧包名 API，方法体内转发给 com.fongmi.quickjs.*。
@@ -27,9 +29,13 @@ public class QuickJSContext implements Closeable {
 
     private static final String TAG = "MuseWhlShim";
 
-    private static final WeakHashMap<com.fongmi.quickjs.QuickJSContext, QuickJSContext> sWrappers =
-            (WeakHashMap<com.fongmi.quickjs.QuickJSContext, QuickJSContext>) Collections.synchronizedMap(
+    private static final Map<com.fongmi.quickjs.QuickJSContext, QuickJSContext> sWrappers =
+            Collections.synchronizedMap(
                     new WeakHashMap<com.fongmi.quickjs.QuickJSContext, QuickJSContext>());
+
+    // F-3（2026-11-27）：native 加载成功自证只记一次；失败时 init() 粘滞重抛同一失败，
+    // ensureNativeLoaded() 的 catch 行每次都记（见下）。
+    private static final AtomicBoolean sNativeLoaded = new AtomicBoolean(false);
 
     static {
         Log.i(TAG, "muse5817 whl shim loaded: com.whl.quickjs.wrapper.QuickJSContext -> com.fongmi.quickjs.QuickJSContext");
@@ -52,7 +58,27 @@ public class QuickJSContext implements Closeable {
         return wrapper;
     }
 
+    /**
+     * F-3 修法 A（2026-11-27）：wv 路从不走 fongmi 三路，QuickJSLoader.init() 是 .so 唯一
+     * 加载入口。create() 前先暖 .so：与 fongmi 三路同一入口、同一语义；init() 幂等
+     * （state.complete 后直接返回），失败粘滞（state.loadFailure，第二次调直接重抛同一失败）。
+     * 成功每进程只记一次（AtomicBoolean 门控）；失败每次都记，记完原样重抛、不吞、不得返回 null。
+     */
+    private static void ensureNativeLoaded() {
+        if (sNativeLoaded.get()) return;
+        try {
+            com.fongmi.quickjs.QuickJSLoader.init();
+        } catch (Throwable t) {
+            Log.e(TAG, "muse5817 whl native load failed: " + t.getClass().getName() + ": " + t.getMessage());
+            throw t;
+        }
+        if (sNativeLoaded.compareAndSet(false, true)) {
+            Log.i(TAG, "muse5817 whl native loaded: libquickjs-wrapper.so ok");
+        }
+    }
+
     public static QuickJSContext create() {
+        ensureNativeLoaded();   // 新增：先暖 .so，再调 fongmi create()
         return wrap(com.fongmi.quickjs.QuickJSContext.create());
     }
 

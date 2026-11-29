@@ -18,7 +18,7 @@ import java.util.Locale;
 public final class DebugLogStore {
 
     /** 与版号同升；复核必查：成品 dex 里新串恰 1 次、旧串 0 次（63.35 教训）。 */
-    public static final String BUILD_TAG = "5.8.18-diag-20261127";
+    public static final String BUILD_TAG = "5.8.18.1-diag-20261128";
 
     private static final int MAX_LINES = 4000;
     private static final int MAX_CHARS = 2_000_000;

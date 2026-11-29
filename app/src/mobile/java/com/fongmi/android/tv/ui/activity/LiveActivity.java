@@ -929,6 +929,8 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     @Override
     public void setConfig(Config config) {
         Config current = LiveConfig.get().getConfig();
+        // 先把本次选择落盘为最新，下次启动重试新选的这一条（同 SettingFragment.load）
+        config.update();
         LiveConfig.load(config, getCallback(current));
     }
 

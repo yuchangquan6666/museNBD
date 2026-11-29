@@ -111,6 +111,7 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
 
     @Override
     public void onTracksChanged(@NonNull EventTime eventTime, @NonNull Tracks tracks) {
+        Log.i("TV-Playback", "muse7001 exo onTracksChanged videoEffectsSupport=" + player.getVideoEffectsSupport() + " applyVideoEffect");
         effect.applyVideoEffect();
     }
 

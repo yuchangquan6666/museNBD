@@ -44,8 +44,17 @@ public final class FileChooser {
         this.launcher = launcher;
     }
 
-    public static File getCacheDir() {
-        return Path.cache("chooser");
+    // 选中的本地文件落在应用私有 files 目录而非 cache：cache 会被系统/用户清理，
+    // 配置 URL 一旦指向被清掉的文件，下次启动本地服务回 "File not found"，Gson 报第 1 行第 7 列
+    public static File getStoreDir() {
+        return Path.files("chooser");
+    }
+
+    // 应用自己 files/cache 目录下的 file:// 无需任何存储权限即可读取
+    public static boolean isAppFile(String url) {
+        if (url == null || !url.startsWith("file://")) return false;
+        String path = url.substring("file://".length());
+        return path.startsWith(Path.files().getAbsolutePath()) || path.startsWith(Path.cache().getAbsolutePath());
     }
 
     public void show() {
@@ -130,7 +139,7 @@ public final class FileChooser {
 
     private static Uri resolveFileUri(Uri uri) throws IOException {
         File file = getLocalFile(uri);
-        return file == null ? materialize(uri, getCacheFile(uri)) : Uri.fromFile(file);
+        return file == null ? materialize(uri, getStoreFile(uri)) : Uri.fromFile(file);
     }
 
     @Nullable
@@ -210,9 +219,9 @@ public final class FileChooser {
         }
     }
 
-    private static File getCacheFile(Uri uri) {
+    private static File getStoreFile(Uri uri) {
         String name = getFileName(uri);
-        File dir = new File(getCacheDir(), Crypto.md5(uri.toString()));
+        File dir = new File(getStoreDir(), Crypto.md5(uri.toString()));
         return new File(dir, name == null ? "file" : name);
     }
 

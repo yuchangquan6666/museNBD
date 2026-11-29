@@ -7,6 +7,7 @@ import androidx.media3.mpvplayer.diagnosis.MpvDecodeMemory;
 
 import com.fongmi.android.tv.setting.DecodeSetting;
 import com.fongmi.android.tv.setting.PlayerSetting;
+import com.fongmi.android.tv.setting.VideoSetting;
 import com.google.gson.JsonObject;
 
 import is.xyz.mpv.MPVLib;
@@ -61,6 +62,8 @@ public final class MpvDecodeDiagnostics {
     public static JsonObject buildDiagnostic(MpvPlayerEngine engine, @Nullable String surface, boolean outputReady, @Nullable String errorKind, @Nullable Integer errorCode) {
         JsonObject body = new JsonObject();
         body.addProperty("engine", "mpv");
+        body.addProperty("video_enabled", VideoSetting.isEnabled());
+        body.addProperty("video_preset", VideoSetting.getPreset());
         if (surface != null) body.addProperty("surface", surface);
         body.addProperty("output_ready", outputReady);
         DecoderMode mode = DecodeSetting.getDecoderMode(PlayerSetting.ENGINE_MPV, C.TRACK_TYPE_VIDEO);

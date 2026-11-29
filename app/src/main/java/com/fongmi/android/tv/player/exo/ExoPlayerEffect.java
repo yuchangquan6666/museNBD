@@ -1,5 +1,7 @@
 package com.fongmi.android.tv.player.exo;
 
+import android.util.Log;
+
 import androidx.media3.common.Format;
 import androidx.media3.common.audio.AudioEffectParameters;
 import androidx.media3.common.audio.AudioProcessor;
@@ -66,7 +68,11 @@ public final class ExoPlayerEffect implements PlayerEffect {
     @Override
     public void applyVideoEffect() {
         if (supportsVideoEffect()) videoEffectController.apply(player, getVideoProfile());
-        else videoEffectController.clear(player);
+        else {
+            // 7001：只记行、不改逻辑；clear 路径的日志由 ExoVideoEffectController.clear() 出。
+            Log.i("TV-Playback", "muse7001 exo applyVideoEffect supportsVideoEffect=false videoEffectsSupport=" + player.getVideoEffectsSupport() + " clear");
+            videoEffectController.clear(player);
+        }
     }
 
     @Override

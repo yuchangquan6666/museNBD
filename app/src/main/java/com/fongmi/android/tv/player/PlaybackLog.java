@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.audio.AudioSink;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.setting.DecodeSetting;
 import com.fongmi.android.tv.setting.PlayerSetting;
+import com.fongmi.android.tv.setting.VideoSetting;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -68,6 +69,8 @@ public final class PlaybackLog {
         body.addProperty("playWhenReady", player.getPlayWhenReady());
         body.addProperty("audioSessionId", player.getAudioSessionId());
         body.addProperty("tunnelingSettingEnabled", DecodeSetting.isTunnelingEnabled());
+        body.addProperty("video_enabled", VideoSetting.isEnabled());
+        body.addProperty("video_preset", VideoSetting.getPreset());
         body.addProperty("passthroughAllowed", DecodeSetting.isAudioPassThrough());
         body.addProperty("audioDecoderMode", audioMode == null ? null : audioMode.name());
         body.addProperty("videoDecoderMode", videoMode == null ? null : videoMode.name());

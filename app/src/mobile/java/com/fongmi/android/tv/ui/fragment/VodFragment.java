@@ -263,6 +263,8 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
 
     @Override
     public void setConfig(Config config) {
+        // 先把本次选择落盘为最新，下次启动重试新选的这一条（同 SettingFragment.load）
+        config.update();
         VodConfig.load(config, new Callback() {
             @Override
             public void start() {

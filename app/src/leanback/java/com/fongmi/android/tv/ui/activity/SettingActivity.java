@@ -33,6 +33,7 @@ import com.fongmi.android.tv.ui.dialog.HistoryDialog;
 import com.fongmi.android.tv.ui.dialog.LiveDialog;
 import com.fongmi.android.tv.ui.dialog.RestoreDialog;
 import com.fongmi.android.tv.ui.dialog.SiteDialog;
+import com.fongmi.android.tv.utils.FileChooser;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.PermissionUtil;
@@ -125,11 +126,14 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
 
     @Override
     public void setConfig(Config config) {
-        if (config.getUrl().startsWith("file")) PermissionUtil.requestFile(this, allGranted -> load(config));
+        if (config.getUrl().startsWith("file") && !FileChooser.isAppFile(config.getUrl())) PermissionUtil.requestFile(this, allGranted -> load(config));
         else load(config);
     }
 
     private void load(Config config) {
+        // 先把本次选择落盘为最新：加载失败/进程被杀时，下次启动仍重试新选的这一条，
+        // 而不是按 time 倒序回退到旧的（文件可能已不在的）那一条
+        config.update();
         switch (config.getType()) {
             case 0:
                 VodConfig.load(config, getCallback());

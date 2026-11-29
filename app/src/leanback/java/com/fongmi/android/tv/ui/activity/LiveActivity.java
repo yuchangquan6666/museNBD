@@ -895,6 +895,8 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     @Override
     public void setConfig(Config config) {
         Config current = LiveConfig.get().getConfig();
+        // 先把本次选择落盘为最新，下次启动重试新选的这一条（同 SettingActivity.load）
+        config.update();
         LiveConfig.load(config, getCallback(current));
     }
 

@@ -3,6 +3,8 @@ package com.fongmi.android.tv.player.engine;
 import static com.fongmi.android.tv.player.engine.PlayerEngine.Type.EXO;
 import static com.fongmi.android.tv.player.engine.PlayerEngine.Type.MPV;
 
+import android.util.Log;
+
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.hls.CmgConfiguration;
 import androidx.media3.mpvplayer.media.MpvDrmSupport;
@@ -25,6 +27,9 @@ public final class PlayerEngineFactory {
     }
 
     public static PlayerEngine create(PlayerEngine.Type type, Player.Listener listener) {
+        // 7001：resolve() 路的创建也会经过这里（先有 resolve 行）；只有手动切引擎
+        // （PlayerManager 直调 EXO）才只有这一行、没有前面的 resolve 行。
+        Log.i("TV-Playback", "muse7001 engine create type=" + type);
         return switch (type) {
             case EXO -> new ExoPlayerEngine(listener);
             case MPV -> new MpvPlayerEngine(listener);
@@ -40,11 +45,19 @@ public final class PlayerEngineFactory {
     }
 
     private static PlayerEngine.Type resolve(PlaySpec spec) {
-        return requiresExo(spec) ? EXO : resolve();
+        boolean exo = requiresExo(spec);
+        PlayerEngine.Type type = exo ? EXO : resolve();
+        Log.i("TV-Playback", "muse7001 engine resolve spec requiresExo=" + exo
+                + " isCmg=" + isCmg(spec) + " smb=" + "smb".equals(UriUtil.scheme(spec.getUrl()))
+                + " drm=" + (spec.getDrm() != null) + " type=" + type);
+        return type;
     }
 
     private static PlayerEngine.Type resolve() {
-        return isMpvReady() ? MPV : EXO;
+        PlayerEngine.Type type = isMpvReady() ? MPV : EXO;
+        Log.i("TV-Playback", "muse7001 engine resolve isMpv=" + PlayerSetting.isMpv()
+                + " mpvAvailable=" + MpvPlayerEngine.isAvailable() + " type=" + type);
+        return type;
     }
 
     static boolean requiresExo(PlaySpec spec) {
