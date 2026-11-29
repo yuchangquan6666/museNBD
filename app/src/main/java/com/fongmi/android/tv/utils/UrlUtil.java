@@ -35,9 +35,23 @@ public class UrlUtil {
         return switch (scheme) {
             case "assets" -> url.replace(prefix, Server.get().getAddress("/"));
             case "proxy" -> url.replace(prefix, Server.get().getAddress("/proxy?"));
-            case "file" -> Server.get().getAddress("/file/") + Uri.encode(url.substring((prefix).length()), "/");
+            case "file" -> Server.get().getAddress("/file/") + encodeFilePath(url.substring((prefix).length()));
             default -> url;
         };
+    }
+
+    // 5.8.18.6: file:// 中文路径双重编码修法。存量地址已是 %E5%8F%8C%E6%8B%BC 形，
+    // 旧写法直接 Uri.encode 会把 % 再编成 %25，Nano 只解一次，到 Local.getFile
+    // 的路径里目录名成字面 "%E5%8F%8C%E6%8B%BC" → 404。先 Uri.decode 归一成
+    // 明文再 Uri.encode，单次编码；已编码形与未编码原始中文形同归一结果；
+    // 纯 ASCII 地址 decode/encode 均为恒等，与旧版输出一字同；非法 % 序列
+    // decode 抛错时回退原串再编，不崩。
+    private static String encodeFilePath(String path) {
+        try {
+            return Uri.encode(Uri.decode(path), "/");
+        } catch (Exception e) {
+            return Uri.encode(path, "/");
+        }
     }
 
     public static String fixHeader(String key) {
