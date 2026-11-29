@@ -87,6 +87,14 @@ public class VodConfig extends BaseConfig {
         return result;
     }
 
+    // 协变覆写：BaseConfig.loadSource 返回 BaseConfig（包内可见类），在 ui 包里链式调用会报
+    // "defined in an inaccessible class"；VodConfig 版返回自身，链式类型保持 VodConfig 才可编译
+    @Override
+    public VodConfig loadSource(String source) {
+        super.loadSource(source);
+        return this;
+    }
+
     public VodConfig config(Config config) {
         this.config = config;
         return this;
