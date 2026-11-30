@@ -13,6 +13,7 @@ import com.fongmi.android.tv.bean.Rule;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.event.RefreshEvent;
+import com.fongmi.android.tv.exception.SpiderLoadException;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.bean.Doh;
@@ -23,12 +24,10 @@ import com.github.catvod.utils.Decoder;
 import com.github.catvod.utils.Json;
 import com.google.gson.JsonObject;
 
-import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -39,6 +38,7 @@ public class VodConfig extends BaseConfig {
     private Site home;
     private String wall;
     private Parse parse;
+    private String spiderSkipNotice;
     private List<Doh> doh;
     private List<Rule> rules;
     private List<Site> sites;
@@ -115,6 +115,7 @@ public class VodConfig extends BaseConfig {
         doh = null;
         wall = null;
         parse = null;
+        spiderSkipNotice = null;
         flags = null;
         rules = null;
         parses = null;
@@ -197,16 +198,40 @@ public class VodConfig extends BaseConfig {
         initWall(config, object);
         try {
             initLive(config, object);
-        } catch (Throwable e) {
-            if (e instanceof InterruptedException || e instanceof InterruptedIOException || e instanceof CancellationException) throw e;
+        } catch (Exception e) {
+            // B1：超时先判——isCanceled 内部即“取消且非超时”才真（与 BaseConfig.isCanceled
+            // 的 canceled && !timedOut 同谓词），SocketTimeoutException 走隔离分支不重抛
+            // B2：catch 由 Throwable 收窄为 Exception，Error 不再被当成直播段失败吞掉
+            if (isCanceled(e)) throw e;
             LiveConfig.get().getLives().clear();
-            Log.w(TAG, "muse_cfg_live_skip spider failed, live section skipped: " + e.getMessage());
+            // B6：诊断行区分异常来源——spider 加载失败与其它失败（lives 解析等）各记一行，
+            // 不再共用同一行文案掩盖来源
+            if (isSpiderFailure(e)) Log.w(TAG, "muse_cfg_live_skip spider failed, live section skipped: " + e.getMessage());
+            else Log.w(TAG, "muse_cfg_live_skip non-spider error, live section skipped: " + e.getMessage());
         }
         initParse(config, object);
         config.setLogo(Json.safeString(object, "logo"));
         config.setAssrt(Json.safeString(object, "assrt"));
         config.setNotice(Json.safeString(object, "notice"));
         config.setDanmaku(Json.safeString(object, "danmaku"));
+        // P4 可见警告：点播 spider 跳过时，把警告并入 notice——completeLoad 的
+        // Notify.show(notice) 会把它当成功 toast 打出来，用户看得见；不另起 toast 路径
+        if (spiderSkipNotice != null) {
+            String notice = config.getNotice();
+            config.setNotice(spiderSkipNotice + (TextUtils.isEmpty(notice) ? "" : "\n" + notice));
+            spiderSkipNotice = null;
+        }
+    }
+
+    // spider 加载失败的判定：链上任一异常是 SpiderLoadException（initDex 失败），
+    // 或任一异常文案带 loadJar 的 muse_jar_load 标记（http 下载分支的包装异常）
+    private static boolean isSpiderFailure(Throwable e) {
+        for (Throwable current = e; current != null; current = current.getCause()) {
+            if (current instanceof SpiderLoadException) return true;
+            String msg = current.getMessage();
+            if (msg != null && msg.contains("muse_jar_load")) return true;
+        }
+        return false;
     }
 
     private void initList(JsonObject object) {
@@ -234,9 +259,19 @@ public class VodConfig extends BaseConfig {
         if (sync) WallConfig.get().config(temp.update());
     }
 
-    private void initSite(Config config, JsonObject object) {
+    private void initSite(Config config, JsonObject object) throws Throwable {
         String spider = Json.safeString(object, "spider");
-        BaseLoader.get().parseJar(spider, true);
+        // P4：只包 parseJar 这一处，不包整个 initSite——站表解析错是另一类失败，仍应抛错；
+        // setSites／setHome 语义一字未动
+        try {
+            BaseLoader.get().parseJar(spider, true);
+        } catch (Exception e) {
+            // B1／B2 与 P2 同口径：超时按普通失败隔离（isCanceled 内部已把超时排除在取消之外），
+            // 真中断重抛；Error 不进 catch，不被吞掉
+            if (isCanceled(e)) throw e;
+            Log.w(TAG, "muse_cfg_vod_spider_skip spider=" + spider + " err=" + e.getMessage());
+            spiderSkipNotice = "【点播】spider 加载失败已跳过，spider 地址不对：" + spider;
+        }
         setSites(Json.safeListElement(object, "sites").stream().map(e -> Site.objectFrom(e, spider)).distinct().collect(Collectors.toCollection(ArrayList::new)));
         Map<String, Site> items = Site.findAll().stream().collect(Collectors.toMap(Site::getKey, Function.identity()));
         getSites().forEach(site -> site.sync(items.get(site.getKey())));

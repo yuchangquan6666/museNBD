@@ -125,9 +125,11 @@ public class JarLoader extends SpiderLoader {
         String raw = jar;
         String[] texts = jar.split(";md5;");
         String md5 = texts.length > 1 ? texts[1].trim() : "";
+        // B3：诊断行移到 md5 取数之前——md5 是 http URL 且取数失败时，旧位置的行出不来；
+        // 正常路径下本行文案与旧位置一字相同（jar 即 texts[0]，非 http md5 时 md5 值不变）
+        Log.d(TAG, "muse_jar_load raw=" + raw + " url=" + texts[0] + " md5=" + (md5.isEmpty() ? "none" : "present"));
         if (md5.startsWith("http")) md5 = OkHttp.string(md5).trim();
         jar = texts[0];
-        Log.d(TAG, "muse_jar_load raw=" + raw + " url=" + jar + " md5=" + (md5.isEmpty() ? "none" : "present"));
         if (!md5.isEmpty() && Crypto.equals(Path.jar(jar), md5)) load(key, Path.jar(jar));
         else if (jar.startsWith("http")) {
             try {
