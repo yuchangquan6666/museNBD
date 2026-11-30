@@ -28,12 +28,22 @@ import com.github.catvod.utils.Path;
 import com.github.catvod.utils.Task;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public final class FileChooser {
+
+    // P6（5.8.18.12）：物化配置时同目录 jar/ 的拷贝日志都走这个 tag，便于与 muse_cfg_* 区分 grep
+    private static final String JAR_TAG = "muse_cfg_jar";
+    // P6：jar/ 一般只有几百 KB；超过该体积只记警告、不拦拷贝、不让选配置失败
+    private static final long JAR_WARN_BYTES = 50L * 1024 * 1024;
 
     private final ActivityResultLauncher<Intent> launcher;
 
@@ -241,7 +251,180 @@ public final class FileChooser {
 
     private static Uri materialize(Uri uri, File target) throws IOException {
         Path.writeAtomically(target, uri);
+        // P6（5.8.18.12，共享层）：配置物化到私有副本目录时，把源目录下的 jar/ 一并递归拷到
+        // 副本目录的 jar/，否则配置里的相对引用（spider 等）在应用侧断裂。只拷 jar/，不拷整个源目录。
+        // 本方法跑在既有物化线程（Task.execute）上；jar 拷贝任何失败都只记日志，绝不让选配置失败。
+        copySiblingJarDir(uri, target.getParentFile());
         return Uri.fromFile(target);
+    }
+
+    // P6：jar/ 拷贝的一条待拷项；sourceFile 与 childDocId 二选一
+    private static final class JarEntry {
+        final String relPath;
+        final File sourceFile;
+        final String childDocId;
+        final long size;
+
+        JarEntry(String relPath, File sourceFile, long size) {
+            this.relPath = relPath;
+            this.sourceFile = sourceFile;
+            this.childDocId = null;
+            this.size = size;
+        }
+
+        JarEntry(String relPath, String childDocId, long size) {
+            this.relPath = relPath;
+            this.sourceFile = null;
+            this.childDocId = childDocId;
+            this.size = size;
+        }
+    }
+
+    private static void copySiblingJarDir(Uri uri, File storeDir) {
+        if (storeDir == null) return;
+        try {
+            List<JarEntry> entries = collectSiblingJarEntries(uri);
+            if (entries == null) return; // 已在收集侧记过日志（无 jar/ 或提供方不支持枚举）
+            File jarTarget = new File(storeDir, "jar");
+            long total = 0;
+            for (JarEntry entry : entries) total += Math.max(0, entry.size);
+            Log.d(JAR_TAG, "muse_cfg_jar copy jar files=" + entries.size() + " bytes=" + total);
+            if (total > JAR_WARN_BYTES) Log.w(JAR_TAG, "muse_cfg_jar large jar dir bytes=" + total + " files=" + entries.size());
+            Set<String> kept = new HashSet<>();
+            long copiedBytes = 0;
+            int copied = 0;
+            for (JarEntry entry : entries) {
+                try {
+                    File target = new File(jarTarget, entry.relPath);
+                    if (entry.sourceFile != null) Path.writeAtomically(target, entry.sourceFile);
+                    else copyDocumentEntry(uri.getAuthority(), entry, target);
+                    kept.add(entry.relPath);
+                    copied++;
+                    copiedBytes += target.length();
+                } catch (IOException | RuntimeException e) {
+                    Log.w(JAR_TAG, "muse_cfg_jar copy failed rel=" + entry.relPath + " err=" + e);
+                }
+            }
+            int pruned = pruneStaleJarFiles(jarTarget, kept);
+            Log.d(JAR_TAG, "muse_cfg_jar copied files=" + copied + " bytes=" + copiedBytes + " pruned=" + pruned);
+        } catch (RuntimeException e) {
+            Log.w(JAR_TAG, "muse_cfg_jar copy aborted, single-file fallback err=" + e);
+        }
+    }
+
+    // P6：按源 URI 的形态收集同目录 jar/ 下的全部文件；返回 null 表示本次不拷 jar/（已记日志）
+    @Nullable
+    private static List<JarEntry> collectSiblingJarEntries(Uri uri) {
+        if (ContentResolver.SCHEME_FILE.equalsIgnoreCase(uri.getScheme())) {
+            File parent = new File(uri.getPath()).getParentFile();
+            File jarDir = parent == null ? null : new File(parent, "jar");
+            if (jarDir == null || !jarDir.isDirectory()) {
+                Log.d(JAR_TAG, "muse_cfg_jar no jar dir beside config");
+                return null;
+            }
+            List<JarEntry> entries = new ArrayList<>();
+            collectLocalJarEntries(jarDir, "", entries);
+            return entries;
+        }
+        if (DocumentsContract.isDocumentUri(App.get(), uri) && isExternalStorageDocument(uri)) {
+            // 外部存储文档提供方：docId 是 "primary:相对路径/文件名" 的路径形态，可据此拼出同目录 jar/ 的 docId
+            String docId = DocumentsContract.getDocumentId(uri);
+            String[] split = docId.split(":", 2);
+            if (split.length < 2) {
+                Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback docId=" + docId);
+                return null;
+            }
+            String rel = split[1];
+            int slash = rel.lastIndexOf('/');
+            String parentRel = slash < 0 ? "" : rel.substring(0, slash);
+            String jarDocId = split[0] + ":" + (parentRel.isEmpty() ? "jar" : parentRel + "/jar");
+            try {
+                List<JarEntry> entries = new ArrayList<>();
+                collectDocumentJarEntries(uri.getAuthority(), jarDocId, "", entries);
+                return entries;
+            } catch (FileNotFoundException e) {
+                Log.d(JAR_TAG, "muse_cfg_jar no jar dir beside config");
+                return null;
+            } catch (IOException | RuntimeException e) {
+                Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback err=" + e);
+                return null;
+            }
+        }
+        // 其余形态（普通 content://、下载／媒体文档提供方）：拿不到同目录的枚举口子，不硬猜、不失败
+        Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback scheme=" + uri.getScheme());
+        return null;
+    }
+
+    private static void collectLocalJarEntries(File dir, String prefix, List<JarEntry> out) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            String rel = prefix.isEmpty() ? file.getName() : prefix + "/" + file.getName();
+            if (file.isDirectory()) collectLocalJarEntries(file, rel, out);
+            else if (file.isFile()) out.add(new JarEntry(rel, file, file.length()));
+        }
+    }
+
+    private static void collectDocumentJarEntries(String authority, String jarDocId, String prefix, List<JarEntry> out) throws IOException {
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUri(authority, jarDocId);
+        String[] projection = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE};
+        Cursor cursor = App.get().getContentResolver().query(childrenUri, projection, null, null, null);
+        // 注意：query() 不声明受检异常，此处不得 catch FileNotFoundException／IOException（真机编译报错）。
+        // 提供方抛出的 FileNotFoundException（jar/ 不存在）经 Binder 原样上抛，本方法已声明 throws IOException，
+        // 由调用方 collectSiblingJarEntries 的 catch (FileNotFoundException) 接住记“无 jar/”行。
+        if (cursor == null) throw new IOException("null cursor for " + jarDocId);
+        try (cursor) {
+            int idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE);
+            int sizeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE);
+            while (cursor.moveToNext()) {
+                String childDocId = cursor.getString(idCol);
+                String name = cursor.getString(nameCol);
+                String mime = cursor.getString(mimeCol);
+                long size = cursor.isNull(sizeCol) ? 0 : cursor.getLong(sizeCol);
+                if (!isSafeJarName(name) || childDocId == null) continue;
+                String rel = prefix.isEmpty() ? name : prefix + "/" + name;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) collectDocumentJarEntries(authority, childDocId, rel, out);
+                else out.add(new JarEntry(rel, childDocId, size));
+            }
+        }
+    }
+
+    // P6：提供方给的显示名只允许当单级文件名用，含分隔符／空／"."／".." 的一律跳过，防路径逃逸
+    private static boolean isSafeJarName(String name) {
+        return name != null && !name.isEmpty() && !".".equals(name) && !"..".equals(name)
+                && name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('\0') < 0;
+    }
+
+    private static void copyDocumentEntry(String authority, JarEntry entry, File target) throws IOException {
+        Uri childUri = DocumentsContract.buildDocumentUri(authority, entry.childDocId);
+        try (InputStream input = App.get().getContentResolver().openInputStream(childUri)) {
+            if (input == null) throw new IOException("null stream for " + entry.relPath);
+            Path.writeAtomically(target, input);
+        }
+    }
+
+    // P6：重选刷新——目标 jar/ 里源端已不存在的旧文件清掉；返回清掉的文件数
+    private static int pruneStaleJarFiles(File jarTarget, Set<String> kept) {
+        if (!jarTarget.isDirectory()) return 0;
+        return pruneStaleJarFiles(jarTarget, "", kept);
+    }
+
+    private static int pruneStaleJarFiles(File dir, String prefix, Set<String> kept) {
+        int pruned = 0;
+        File[] files = dir.listFiles();
+        if (files == null) return 0;
+        for (File file : files) {
+            String rel = prefix.isEmpty() ? file.getName() : prefix + "/" + file.getName();
+            if (file.isDirectory()) {
+                pruned += pruneStaleJarFiles(file, rel, kept);
+                if (file.list() != null && file.list().length == 0) file.delete();
+            } else if (!kept.contains(rel) && file.delete()) {
+                pruned++;
+            }
+        }
+        return pruned;
     }
 
     private static boolean isExternalStorageDocument(Uri uri) {

@@ -128,6 +128,9 @@ public class JarLoader extends SpiderLoader {
         // B3：诊断行移到 md5 取数之前——md5 是 http URL 且取数失败时，旧位置的行出不来；
         // 正常路径下本行文案与旧位置一字相同（jar 即 texts[0]，非 http md5 时 md5 值不变）
         Log.d(TAG, "muse_jar_load raw=" + raw + " url=" + texts[0] + " md5=" + (md5.isEmpty() ? "none" : "present"));
+        // P7（5.8.18.12）：另记一行只含 jar 文件名的诊断（不含完整 URL，自然不触发 URLQ 脱敏），
+        // 导出日志里文件名原样可见；原 muse_jar_load 行不动
+        Log.d(TAG, "muse_jar_file name=" + jarFileName(texts[0]) + " md5=" + (md5.isEmpty() ? "none" : "present"));
         if (md5.startsWith("http")) md5 = OkHttp.string(md5).trim();
         jar = texts[0];
         if (!md5.isEmpty() && Crypto.equals(Path.jar(jar), md5)) load(key, Path.jar(jar));
@@ -138,6 +141,18 @@ public class JarLoader extends SpiderLoader {
                 throw new RuntimeException("muse_jar_load url=" + jar + " md5=" + (md5.isEmpty() ? "none" : "present") + " err=" + e.getMessage(), e);
             }
         } else if (jar.startsWith("file")) load(key, Path.local(jar));
+    }
+
+    // P7：只取 URL／路径的末段文件名，剥掉 ?# 后缀；不含 scheme 与 host，脱敏无从下手
+    private static String jarFileName(String jar) {
+        if (jar == null) return "";
+        int slash = jar.lastIndexOf('/');
+        String name = slash >= 0 ? jar.substring(slash + 1) : jar;
+        int query = name.indexOf('?');
+        if (query >= 0) name = name.substring(0, query);
+        int fragment = name.indexOf('#');
+        if (fragment >= 0) name = name.substring(0, fragment);
+        return name;
     }
 
     public DexClassLoader dex(String jar) {
