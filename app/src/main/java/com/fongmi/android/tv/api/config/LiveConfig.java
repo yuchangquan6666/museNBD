@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.api.config;
 
 import android.text.TextUtils;
+import android.util.Log;
 
 import com.fongmi.android.tv.api.LiveApi;
 import com.fongmi.android.tv.api.loader.BaseLoader;
@@ -14,6 +15,7 @@ import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.bean.Rule;
 import com.fongmi.android.tv.db.AppDatabase;
 import com.fongmi.android.tv.event.ConfigEvent;
+import com.fongmi.android.tv.exception.SpiderLoadException;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.setting.LiveSetting;
 import com.fongmi.android.tv.utils.UrlUtil;
@@ -167,9 +169,33 @@ public class LiveConfig extends BaseConfig {
         Config.delete(config.getUrl());
     }
 
-    private void parseConfig(Config config, JsonObject object) {
+    private void parseConfig(Config config, JsonObject object) throws Throwable {
         initList(object);
-        initLive(config, object);
+        // P12（5.8.18.14）：与 VodConfig.parseConfig 里 P2 同口径——单独加载直播配置时，
+        // 直播段 spider 失败只跳过直播段，记 muse_cfg_live_skip，不再把 JarLoader 的
+        // RuntimeException 原样抛到 BaseConfig.loadConfig 的界面 toast。
+        // 本 catch 只包这条单独加载入口（checkJson→parseConfig）；VodConfig 内嵌的直播段走
+        // LiveConfig.parse()→initLive()，仍由 VodConfig 的 P2 catch 包着，两条入口行为一致，
+        // P2 已有行的文案与日志 tag 一字不动。
+        try {
+            initLive(config, object);
+        } catch (Exception e) {
+            if (isCanceled(e)) throw e;
+            getLives().clear();
+            if (isSpiderFailure(e)) Log.w(TAG, "muse_cfg_live_skip spider failed, live section skipped: " + e.getMessage());
+            else Log.w(TAG, "muse_cfg_live_skip non-spider error, live section skipped: " + e.getMessage());
+        }
+    }
+
+    // 与 VodConfig.isSpiderFailure 同谓词：链上任一异常是 SpiderLoadException（initDex 失败），
+    // 或任一异常文案带 loadJar 的 muse_jar_load 标记（http 下载分支的包装异常）
+    private static boolean isSpiderFailure(Throwable e) {
+        for (Throwable current = e; current != null; current = current.getCause()) {
+            if (current instanceof SpiderLoadException) return true;
+            String msg = current.getMessage();
+            if (msg != null && msg.contains("muse_jar_load")) return true;
+        }
+        return false;
     }
 
     public void parse(JsonObject object) {

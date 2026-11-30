@@ -274,7 +274,8 @@ public final class FileChooser {
     private static Uri materialize(Uri uri, File target) throws IOException {
         // P9（5.8.18.13）：物化入口先记源 URI 形态——docId 只记形态（volume＋路径深度），不记完整路径段，
         // 不把用户目录全路径打进日志；非文档 URI 时 docId 记 n/a。
-        Log.d(JAR_TAG, "muse_cfg_jar source scheme=" + uri.getScheme() + " authority=" + uri.getAuthority() + " docId=" + sourceDocIdShape(uri));
+        // P11（5.8.18.14）：末尾补一位权限态 allFiles（1＝已有“所有文件访问权限”），下次日志直接可见权限态。
+        Log.d(JAR_TAG, "muse_cfg_jar source scheme=" + uri.getScheme() + " authority=" + uri.getAuthority() + " docId=" + sourceDocIdShape(uri) + " allFiles=" + (PermissionUtil.hasAllFiles() ? 1 : 0));
         Path.writeAtomically(target, uri);
         // P6（5.8.18.12，共享层）：配置物化到私有副本目录时，把源目录下的 jar/ 一并递归拷到
         // 副本目录的 jar/，否则配置里的相对引用（spider 等）在应用侧断裂。只拷 jar/，不拷整个源目录。
@@ -351,6 +352,26 @@ public final class FileChooser {
             collectLocalJarEntries(jarDir, "", entries);
             return entries;
         }
+        // P8（5.8.18.13，5.8.18.14 前移至外部存储文档分支之前）：仍解析不到真实路径的 content:// 先走这条——
+        // 下载文档（msf:）／媒体文档经 getMediaStorePath 的 RELATIVE_PATH 补齐后已能解析出真实路径，
+        // 直接对父目录的 jar/ 做本地递归收集、走普通 File I/O，不走文档枚举。一旦 getLocalPath 能解析，
+        // getLocalFile 也直接返回文件、根本不走物化，spider 直接用原目录，连拷都不用拷。
+        // 前移后外部存储文档 URI 也先过这条：有“所有文件访问权限”（P10 已拿）时 jarDir.isDirectory()
+        // 为真，直接本地收集，不再走文档枚举；没权限时 isDirectory() 为假，只记一行“无 jar/”后落到
+        // 下面的外部存储文档分支走文档枚举（抛 SecurityException 是预期行为，真正修好靠 P10 的权限，
+        // 不靠这一移）。非外部存储文档 URI 仍按原口径：无 jar/ 即记一行返回，不落到后面的文档分支。
+        String localPath = getLocalPath(App.get(), uri);
+        if (localPath != null) {
+            File parent = new File(localPath).getParentFile();
+            File jarDir = parent == null ? null : new File(parent, "jar");
+            if (jarDir != null && jarDir.isDirectory()) {
+                List<JarEntry> entries = new ArrayList<>();
+                collectLocalJarEntries(jarDir, "", entries);
+                return entries;
+            }
+            Log.d(JAR_TAG, "muse_cfg_jar no jar dir beside config");
+            if (!isExternalStorageDocument(uri)) return null;
+        }
         if (DocumentsContract.isDocumentUri(App.get(), uri) && isExternalStorageDocument(uri)) {
             // 外部存储文档提供方：docId 是 "primary:相对路径/文件名" 的路径形态，可据此拼出同目录 jar/ 的 docId
             String docId = DocumentsContract.getDocumentId(uri);
@@ -374,23 +395,6 @@ public final class FileChooser {
                 Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback err=" + e);
                 return null;
             }
-        }
-        // P8（5.8.18.13）：仍解析不到真实路径的 content:// 先走这条——下载文档（msf:）／媒体文档经
-        // getMediaStorePath 的 RELATIVE_PATH 补齐后已能解析出真实路径，直接对父目录的 jar/ 做本地递归
-        // 收集、走普通 File I/O，不走文档枚举。一旦 getLocalPath 能解析，getLocalFile 也直接返回文件、
-        // 根本不走物化，spider 直接用原目录，连拷都不用拷。此分支在 file:// 与外部存储文档分支之后，
-        // 那两支的行为一字不变；第三方提供方解析不到真实路径，落到下面的兜底分支。
-        String localPath = getLocalPath(App.get(), uri);
-        if (localPath != null) {
-            File parent = new File(localPath).getParentFile();
-            File jarDir = parent == null ? null : new File(parent, "jar");
-            if (jarDir == null || !jarDir.isDirectory()) {
-                Log.d(JAR_TAG, "muse_cfg_jar no jar dir beside config");
-                return null;
-            }
-            List<JarEntry> entries = new ArrayList<>();
-            collectLocalJarEntries(jarDir, "", entries);
-            return entries;
         }
         // P8（5.8.18.13）：第三方提供方的 document URI——仅当 docId 是 volume:path 路径形态时才拼父段
         // jar/ 子文档枚举；否则记明原因跳过，不硬猜路径、不静默跳过。

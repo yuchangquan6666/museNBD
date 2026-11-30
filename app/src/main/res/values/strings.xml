@@ -405,6 +405,9 @@
     <string name="error_file_open">Unable to open file</string>
     <string name="muse_cfg_file_open_retry">文件打不开，请换个位置重选</string>
     <string name="muse_cfg_dead_url">这就是刚才失败的那条地址，请先用文件图标重选</string>
+    <string name="muse_cfg_allfiles_why">要读到配置文件旁边那个 jar 文件夹，spider 才能加载出来。不开这个权限，选了文件 spider 也会一直加载失败。点“去授权”到系统设置里打开“所有文件访问权限”；不想开也可以直接选文件，只是 spider 还是可能失败。</string>
+    <string name="muse_cfg_allfiles_go">去授权</string>
+    <string name="muse_cfg_allfiles_skip">直接选文件</string>
     <string name="error_file_save">Unable to save file</string>
     <string name="error_play_next">It\'s the last episode!</string>
     <string name="error_play_prev">It\'s the first episode!</string>

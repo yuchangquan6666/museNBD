@@ -23,6 +23,7 @@ import com.fongmi.android.tv.impl.ConfigListener;
 import com.fongmi.android.tv.ui.custom.CustomTextListener;
 import com.fongmi.android.tv.utils.FileChooser;
 import com.fongmi.android.tv.utils.Notify;
+import com.fongmi.android.tv.utils.PermissionUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -112,8 +113,45 @@ public class ConfigDialog extends BaseAlertDialog {
         };
     }
 
+    // P10（5.8.18.14）：点播／直播行选配置文件前，先拿“所有文件访问权限”。
+    // 已有直接走选文件；没有先弹一句大白话说明为什么要这个权限，再跳系统设置页。
+    // 回调里无论允许与否都继续打开选文件器（拒绝／取消走今天的老路，不循环、不在同一次点按里反复弹）。
+    // 壁纸（type 2）配置不带 spider jar，直通选文件，不走这道门。
+    // 权限流程本身抛错不得阻断选文件；只在用户点选文件这一刻查，不在启动／加载时弹。
     private void onChoose(View view) {
-        FileChooser.from(launcher).show();
+        if (type == 2 || PermissionUtil.hasAllFiles()) {
+            showChooser();
+            return;
+        }
+        try {
+            new MaterialAlertDialogBuilder(requireActivity())
+                    .setMessage(R.string.muse_cfg_allfiles_why)
+                    .setPositiveButton(R.string.muse_cfg_allfiles_go, (dialog, which) -> requestAllFilesAndShow())
+                    .setNegativeButton(R.string.muse_cfg_allfiles_skip, (dialog, which) -> showChooser())
+                    .setOnCancelListener(dialog -> showChooser())
+                    .show();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "muse_cfg_allfiles gate failed, opening chooser anyway err=" + e);
+            showChooser();
+        }
+    }
+
+    private void requestAllFilesAndShow() {
+        try {
+            PermissionUtil.requestFile(requireActivity(), granted -> showChooser());
+        } catch (RuntimeException e) {
+            Log.w(TAG, "muse_cfg_allfiles request failed, opening chooser anyway err=" + e);
+            showChooser();
+        }
+    }
+
+    private void showChooser() {
+        try {
+            if (!isAdded()) return;
+            FileChooser.from(launcher).show();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "muse_cfg_allfiles chooser failed err=" + e);
+        }
     }
 
     private void detect(String s) {

@@ -67,7 +67,8 @@ public class PermissionUtil {
         return resolves(activity, app) || resolves(activity, all);
     }
 
-    private static boolean hasAllFiles() {
+    // P10（5.8.18.14）：配置选文件入口复用——已有“所有文件访问权限”时直接走选文件
+    public static boolean hasAllFiles() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager();
     }
 
