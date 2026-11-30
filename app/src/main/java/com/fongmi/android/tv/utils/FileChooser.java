@@ -202,7 +202,7 @@ public final class FileChooser {
             boolean mediaStoreId = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && docId.startsWith("msf:");
             long id = Long.parseLong(mediaStoreId ? docId.substring(4) : docId);
             Uri download = mediaStoreId ? ContentUris.withAppendedId(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL), id) : ContentUris.withAppendedId(Uri.parse("content://downloads/public_downloads"), id);
-            return getDataColumn(context, download);
+            return getMediaStorePath(context, download);
         } catch (NumberFormatException e) {
             return null;
         }
@@ -212,7 +212,29 @@ public final class FileChooser {
     private static String getMediaPath(Context context, String[] split) {
         if (split.length < 2) return null;
         Uri contentUri = getMediaUri(split[0]);
-        return getDataColumn(context, ContentUris.withAppendedId(contentUri, Long.parseLong(split[1])));
+        return getMediaStorePath(context, ContentUris.withAppendedId(contentUri, Long.parseLong(split[1])));
+    }
+
+    // P8（5.8.18.13）：先查 DATA 列，取不到（Android 10+ 对非自有文件基本返回 null）再查
+    // MediaStore RELATIVE_PATH＋DISPLAY_NAME，拼出 /storage/emulated/0/<相对路径><文件名> 的真实路径。
+    // DATA 列为 null 时不得直接判死刑，必须先试 RELATIVE_PATH。
+    @Nullable
+    private static String getMediaStorePath(Context context, Uri uri) {
+        String data = getDataColumn(context, uri);
+        if (!TextUtils.isEmpty(data)) return data;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null;
+        String[] projection = {MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME};
+        try (Cursor cursor = context.getContentResolver().query(uri, projection, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            String relativePath = cursor.getString(cursor.getColumnIndexOrThrow(projection[0]));
+            String name = cursor.getString(cursor.getColumnIndexOrThrow(projection[1]));
+            if (TextUtils.isEmpty(relativePath) || TextUtils.isEmpty(name)) return null;
+            if (relativePath.contains("..") || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0) return null;
+            String joined = relativePath.endsWith("/") ? relativePath + name : relativePath + "/" + name;
+            return new File(Environment.getExternalStorageDirectory(), joined).getPath();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static Uri getMediaUri(String type) {
@@ -250,6 +272,9 @@ public final class FileChooser {
     }
 
     private static Uri materialize(Uri uri, File target) throws IOException {
+        // P9（5.8.18.13）：物化入口先记源 URI 形态——docId 只记形态（volume＋路径深度），不记完整路径段，
+        // 不把用户目录全路径打进日志；非文档 URI 时 docId 记 n/a。
+        Log.d(JAR_TAG, "muse_cfg_jar source scheme=" + uri.getScheme() + " authority=" + uri.getAuthority() + " docId=" + sourceDocIdShape(uri));
         Path.writeAtomically(target, uri);
         // P6（5.8.18.12，共享层）：配置物化到私有副本目录时，把源目录下的 jar/ 一并递归拷到
         // 副本目录的 jar/，否则配置里的相对引用（spider 等）在应用侧断裂。只拷 jar/，不拷整个源目录。
@@ -350,8 +375,50 @@ public final class FileChooser {
                 return null;
             }
         }
+        // P8（5.8.18.13）：仍解析不到真实路径的 content:// 先走这条——下载文档（msf:）／媒体文档经
+        // getMediaStorePath 的 RELATIVE_PATH 补齐后已能解析出真实路径，直接对父目录的 jar/ 做本地递归
+        // 收集、走普通 File I/O，不走文档枚举。一旦 getLocalPath 能解析，getLocalFile 也直接返回文件、
+        // 根本不走物化，spider 直接用原目录，连拷都不用拷。此分支在 file:// 与外部存储文档分支之后，
+        // 那两支的行为一字不变；第三方提供方解析不到真实路径，落到下面的兜底分支。
+        String localPath = getLocalPath(App.get(), uri);
+        if (localPath != null) {
+            File parent = new File(localPath).getParentFile();
+            File jarDir = parent == null ? null : new File(parent, "jar");
+            if (jarDir == null || !jarDir.isDirectory()) {
+                Log.d(JAR_TAG, "muse_cfg_jar no jar dir beside config");
+                return null;
+            }
+            List<JarEntry> entries = new ArrayList<>();
+            collectLocalJarEntries(jarDir, "", entries);
+            return entries;
+        }
+        // P8（5.8.18.13）：第三方提供方的 document URI——仅当 docId 是 volume:path 路径形态时才拼父段
+        // jar/ 子文档枚举；否则记明原因跳过，不硬猜路径、不静默跳过。
+        if (DocumentsContract.isDocumentUri(App.get(), uri)) {
+            String docId = DocumentsContract.getDocumentId(uri);
+            String[] split = docId.split(":", 2);
+            if (split.length == 2 && isVolumePathDocId(split)) {
+                String rel = split[1];
+                int slash = rel.lastIndexOf('/');
+                String parentRel = slash < 0 ? "" : rel.substring(0, slash);
+                String jarDocId = split[0] + ":" + (parentRel.isEmpty() ? "jar" : parentRel + "/jar");
+                try {
+                    List<JarEntry> entries = new ArrayList<>();
+                    collectDocumentJarEntries(uri.getAuthority(), jarDocId, "", entries);
+                    return entries;
+                } catch (FileNotFoundException e) {
+                    Log.d(JAR_TAG, "muse_cfg_jar no jar dir beside config");
+                    return null;
+                } catch (IOException | RuntimeException e) {
+                    Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback scheme=" + uri.getScheme() + " authority=" + uri.getAuthority() + " docId=" + docIdShape(docId) + " err=" + e);
+                    return null;
+                }
+            }
+            Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback scheme=" + uri.getScheme() + " authority=" + uri.getAuthority() + " docId=" + docIdShape(docId));
+            return null;
+        }
         // 其余形态（普通 content://、下载／媒体文档提供方）：拿不到同目录的枚举口子，不硬猜、不失败
-        Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback scheme=" + uri.getScheme());
+        Log.w(JAR_TAG, "muse_cfg_jar cannot enumerate jar dir, single-file fallback scheme=" + uri.getScheme() + " authority=" + uri.getAuthority());
         return null;
     }
 
@@ -388,6 +455,48 @@ public final class FileChooser {
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) collectDocumentJarEntries(authority, childDocId, rel, out);
                 else out.add(new JarEntry(rel, childDocId, size));
             }
+        }
+    }
+
+    // P8（5.8.18.13）：第三方提供方 docId 须是 volume:path 路径形态才可拼 jar/ 子文档——
+    // volume 段只含字母数字／下划线／连字符／点（包名形 volume 如 com.example.app 在内），不含分隔符；
+    // 路径段非空、不以 / 开头（绝对路径不猜）、不是纯数字 id
+    //（msf:123 这类数字 id 是 MediaStore 行号，不是路径）、不含 ".." 与空字符。
+    private static boolean isVolumePathDocId(String[] split) {
+        if (split.length != 2) return false;
+        String volume = split[0];
+        String path = split[1];
+        if (TextUtils.isEmpty(volume) || TextUtils.isEmpty(path)) return false;
+        for (int i = 0; i < volume.length(); i++) {
+            char c = volume.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.')) return false;
+        }
+        if (path.startsWith("/") || path.contains("..") || path.indexOf('\0') >= 0) return false;
+        boolean allDigits = true;
+        for (int i = 0; i < path.length(); i++) {
+            if (path.charAt(i) < '0' || path.charAt(i) > '9') { allDigits = false; break; }
+        }
+        return !allDigits;
+    }
+
+    // P8／P9（5.8.18.13）：docId 只记形态——volume 段原样＋路径深度，不记任何路径段，不把用户目录打进日志。
+    // 无冒号的 docId 记 opaque；null 记 null。
+    private static String docIdShape(String docId) {
+        if (docId == null) return "null";
+        int colon = docId.indexOf(':');
+        if (colon < 0) return "opaque";
+        String rest = docId.substring(colon + 1);
+        int depth = rest.isEmpty() ? 0 : rest.split("/").length;
+        return docId.substring(0, colon) + ":path(depth=" + depth + ")";
+    }
+
+    // P9（5.8.18.13）：materialize 入口的源 URI 形态——非文档 URI 时 docId 记 n/a。
+    private static String sourceDocIdShape(Uri uri) {
+        try {
+            if (!DocumentsContract.isDocumentUri(App.get(), uri)) return "n/a";
+            return docIdShape(DocumentsContract.getDocumentId(uri));
+        } catch (RuntimeException e) {
+            return "unknown";
         }
     }
 

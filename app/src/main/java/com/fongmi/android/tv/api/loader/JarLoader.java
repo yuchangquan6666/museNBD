@@ -68,7 +68,15 @@ public class JarLoader extends SpiderLoader {
 
     private void load(String key, File file) {
         if (Thread.interrupted()) return;
-        if (!Path.exists(file) || !file.setReadOnly()) return;
+        if (!Path.exists(file) || !file.setReadOnly()) {
+            // P9（5.8.18.13）：此处原是无日志的静默跳过（spider 文件不在即直接 return，后续在
+            // VodConfig 记 muse_cfg_vod_spider_skip）。只加一位状态：父目录 jar/ 是否存在——
+            // jarDir=0 即副本目录 jar/ 都不存在（没拷上），jarDir=1 即 jar/ 在但该文件不在
+            //（拷上仍找不到）。只加这一行一位状态，不动原行文案、不动 URLQ、不动脱敏。
+            File parent = file == null ? null : file.getParentFile();
+            Log.d(TAG, "muse_jar_skip jarDir=" + (parent != null && parent.isDirectory() ? 1 : 0));
+            return;
+        }
         String cachePath = Path.jar().getAbsolutePath();
         DexClassLoader loader = new DexClassLoader(file.getAbsolutePath(), cachePath, cachePath, RuntimeModule.getSpiderClassLoader());
         try {
